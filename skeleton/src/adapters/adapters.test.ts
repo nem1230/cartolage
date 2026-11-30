@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import type { AreaQuery } from '../area/index';
+import { runAdapterContract } from '../testing/adapter-contract';
+import {
+  AdapterFailureError,
+  UnknownAdapterError,
+  createAdapterRegistry,
+  type DataAdapter,
+} from './index';
+
+type Props = Record<string, unknown>;
+
+const area: AreaQuery = { kind: 'radius', center: [-112.074, 33.4484], radius: 10, unit: 'mi' };
+
+function sample(name: string): GeoJSON.FeatureCollection<GeoJSON.Geometry, Props> {
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-112.07, 33.45] },
+        properties: { id: name },
+      },
+    ],
+  };
+}
+
+function fixtureAdapter(extra: Partial<DataAdapter> = {}): DataAdapter {
+  return {
+    id: 'sample',
+    label: 'Sample',
+    attribution: 'Invented Sample Source',
+    fixture: async () => sample('fixture'),
+    ...extra,
+  };
+}
+
+describe('adapter registry data mode', () => {
+  it('fixture-only adapter defaults to demo', async () => {
+    const reg = createAdapterRegistry([fixtureAdapter()]);
+    const result = await reg.load('sample', area);
+    expect(result.dataMode).toBe('demo');
+    expect(result.source).toBe('fixture');
+  });
+
+  it("fixture-only adapter is 'live' when declared", async () => {
+    const reg = createAdapterRegistry([fixtureAdapter({ dataMode: 'live' })]);
+    const result = await reg.load('sample', area);
+    expect(result.dataMode).toBe('live');
+    expect(result.source).toBe('fixture');
+  });
+
+  it("fallback path returns the fallback's mode", async () => {
+    const failingFetch = async (): Promise<GeoJSON.FeatureCollection<GeoJSON.Geometry, Props>> => {
+      throw new Error('network down');
+    };
+    const defaultMode = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        fetch: failingFetch,
+        fallback: { id: 'fb', load: async () => sample('fb') },
+      },
+    ]);
+    const r1 = await defaultMode.load('sample', area);
+    expect(r1.source).toBe('fallback');
+    expect(r1.dataMode).toBe('demo');
+
+    const liveMode = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        fetch: failingFetch,
+        fallback: { id: 'fb', dataMode: 'live', load: async () => sample('fb') },
+      },
+    ]);
+    const r2 = await liveMode.load('sample', area);
+    expect(r2.source).toBe('fallback');
+    expect(r2.dataMode).toBe('live');
+  });
+
+  it('throws AdapterFailureError when primary and fallback both fail', async () => {
+    const reg = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        fetch: async () => {
+          throw new Error('primary');
+        },
+        fallback: {
+          id: 'fb',
+          load: async () => {
+            throw new Error('secondary');
+          },
+        },
+      },
+    ]);
+    await expect(reg.load('sample', area)).rejects.toBeInstanceOf(AdapterFailureError);
+  });
+});
+
+describe('runAdapterContract', () => {
+  it('passes for a sample adapter', async () => {
+    await expect(runAdapterContract(fixtureAdapter(), area)).resolves.toBeUndefined();
+  });
+
+  it('fails for an adapter with an empty attribution', async () => {
+    await expect(runAdapterContract(fixtureAdapter({ attribution: '' }), area)).rejects.toThrow(
+      /attribution/,
+    );
+  });
+});
+
+describe('registry lookups', () => {
+  it('attributions() lists each adapter attribution', () => {
+    const reg = createAdapterRegistry([
+      fixtureAdapter({ id: 'a', attribution: 'Source A' }),
+      fixtureAdapter({ id: 'b', attribution: 'Source B' }),
+    ]);
+    expect(reg.attributions()).toEqual(['Source A', 'Source B']);
+  });
+
+  it('unknown adapter id throws UnknownAdapterError', async () => {
+    const reg = createAdapterRegistry([fixtureAdapter()]);
+    await expect(reg.load('missing', area)).rejects.toBeInstanceOf(UnknownAdapterError);
+  });
+});

@@ -211,5 +211,5 @@ Six property-based tests (fast-check) are required tasks and are marked below as
 4. THE Smoke_Screen SHALL contain no scoring, data, layers, or recommendation features.
 5. THE Skeleton package SHALL be consumable from `apps/sunblock` through the `workspace:*` dependency.
 6. WHEN `pnpm typecheck` runs from the repository root, THE Skeleton and the Sunblock app SHALL compile with TypeScript `strict: true` and no `any` in Skeleton public types.
-7. WHEN `pnpm test` runs from the repository root, THE Skeleton SHALL run all five Required properties (RP1 to RP5) as part of a single run with no watch mode.
+7. WHEN `pnpm test` runs from the repository root, THE Skeleton SHALL run all six Required properties (RP1 to RP5) as part of a single run with no watch mode.
 8. THE Skeleton SHALL keep shared fast-check generators for LngLat, radius queries, feature sets, scoring inputs, and collection operations in `skeleton/src/testing/`.

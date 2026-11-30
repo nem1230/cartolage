@@ -1,0 +1,176 @@
+import './shell.css';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactElement } from 'react';
+import type { Map as MapLibreMap } from 'maplibre-gl';
+import { createAdapterRegistry } from '../adapters/index';
+import type { DataMode, LoadResult } from '../adapters/index';
+import type { AppConfig } from '../config/types';
+import { createLayerRegistry } from '../layers/index';
+import { MapShell } from '../map/index';
+import { defaultWeights, scoreItems, ZeroWeightsError } from '../scoring/index';
+import type { ScoredItem } from '../scoring/index';
+import { SidePanel } from './SidePanel';
+import { useShellStore } from './store';
+import { applyTokens, lightTokens, mergeTokens, nightMapTokens } from './tokens';
+
+export interface AppShellProps<F> {
+  /** A config that has passed `defineApp()` / `validateConfig()`. */
+  config: AppConfig<F>;
+}
+
+type Results = readonly LoadResult<Record<string, unknown>>[];
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; results: Results };
+
+const DEFAULT_ZOOM = 10;
+
+function messageOf(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
+}
+
+function deriveDataMode(results: Results): DataMode {
+  return results.some((r) => r.dataMode === 'live') ? 'live' : 'demo';
+}
+
+export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const theme = useShellStore((s) => s.theme);
+  const lastValidWeights = useShellStore((s) => s.lastValidWeights);
+  const select = useShellStore((s) => s.select);
+  const hover = useShellStore((s) => s.hover);
+
+  const [map, setMap] = useState<MapLibreMap | null>(null);
+  const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  const tokens = useMemo(
+    () => mergeTokens(theme === 'night' ? nightMapTokens : lightTokens, config.theme),
+    [theme, config.theme],
+  );
+
+  const adapterRegistry = useMemo(() => createAdapterRegistry(config.adapters), [config.adapters]);
+  const layerRegistry = useMemo(() => {
+    const registry = createLayerRegistry(tokens);
+    for (const def of config.layers) registry.register(def);
+    return registry;
+  }, [tokens, config.layers]);
+
+  useEffect(() => {
+    if (rootRef.current !== null) applyTokens(rootRef.current, tokens);
+  }, [tokens]);
+
+  useEffect(() => {
+    useShellStore.getState().resetWeights(defaultWeights(config.scoring));
+  }, [config.scoring]);
+
+  // Load every adapter. Aborted loads are ignored.
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoad({ status: 'loading' });
+    void Promise.allSettled(
+      config.adapters.map((a) =>
+        adapterRegistry.load(a.id, config.initialArea, { signal: controller.signal }),
+      ),
+    ).then((settled) => {
+      if (controller.signal.aborted) return;
+      const results: LoadResult<Record<string, unknown>>[] = [];
+      const errors: string[] = [];
+      settled.forEach((s, i) => {
+        if (s.status === 'fulfilled') results.push(s.value);
+        else errors.push(`${config.adapters[i]?.label ?? 'Data source'}: ${messageOf(s.reason)}`);
+      });
+      if (errors.length > 0) setLoad({ status: 'error', message: errors.join(' ') });
+      else setLoad({ status: 'ready', results });
+    });
+    return () => controller.abort();
+  }, [adapterRegistry, config.adapters, config.initialArea, attempt]);
+
+  const results: Results = useMemo(() => (load.status === 'ready' ? load.results : []), [load]);
+
+  const items = useMemo(() => {
+    const out: F[] = [];
+    for (const r of results) for (const feature of r.data.features) out.push(config.toItem(feature));
+    return out;
+  }, [results, config]);
+
+  // Keep the previous ranking when every weight is 0.
+  const lastRanking = useRef<ScoredItem<F>[]>([]);
+  const ranking = useMemo(() => {
+    try {
+      const scored = scoreItems(items, config.scoring, lastValidWeights, config.getItemId);
+      lastRanking.current = scored;
+      return scored;
+    } catch (e) {
+      if (e instanceof ZeroWeightsError) return lastRanking.current;
+      throw e;
+    }
+  }, [items, config.scoring, config.getItemId, lastValidWeights]);
+
+  // Mount layers on every style load (initial and after a theme switch).
+  const latestMount = useRef({ results, layerRegistry });
+  latestMount.current = { results, layerRegistry };
+  useEffect(() => {
+    if (map === null) return;
+    const mountAll = (): void => {
+      const { results: current, layerRegistry: registry } = latestMount.current;
+      for (const r of current) registry.mount(map, r.adapterId, r.data);
+    };
+    map.on('style.load', mountAll);
+    if (map.isStyleLoaded()) mountAll();
+    return () => {
+      map.off('style.load', mountAll);
+    };
+  }, [map, results, layerRegistry]);
+
+  const handleSelect = useCallback((id: string | number) => select(String(id)), [select]);
+  const handleHover = useCallback(
+    (id: string | number | null) => hover(id === null ? null : String(id)),
+    [hover],
+  );
+
+  const attributions = useMemo(() => adapterRegistry.attributions(), [adapterRegistry]);
+  const interactiveLayerIds = useMemo(() => layerRegistry.interactiveLayerIds(), [layerRegistry]);
+  const dataMode = deriveDataMode(results);
+  const empty = load.status === 'ready' && items.length === 0;
+
+  return (
+    <div ref={rootRef} className="cl-shell" data-theme={theme}>
+      <div className="cl-map-col">
+        <MapShell
+          center={config.initialCenter}
+          zoom={config.initialZoom ?? DEFAULT_ZOOM}
+          theme={theme}
+          attributions={attributions}
+          interactiveLayerIds={interactiveLayerIds}
+          onSelect={handleSelect}
+          onHover={handleHover}
+          onReady={setMap}
+        />
+      </div>
+      <aside className="cl-side-col" aria-label="Controls and results">
+        {load.status === 'loading' ? (
+          <div className="cl-status cl-status-loading" role="status">
+            <p>Loading data…</p>
+          </div>
+        ) : null}
+        {load.status === 'error' ? (
+          <div className="cl-status cl-status-error" role="alert">
+            <p>Could not load data. {load.message}</p>
+            <button type="button" className="cl-button" onClick={() => setAttempt((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
+        ) : null}
+        {empty ? (
+          <div className="cl-status cl-status-empty" role="status">
+            <p>No data found for this area.</p>
+          </div>
+        ) : null}
+        <SidePanel config={config} items={ranking} dataMode={dataMode} />
+      </aside>
+    </div>
+  );
+}
