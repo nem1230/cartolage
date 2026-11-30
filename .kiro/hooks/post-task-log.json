@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Log Task Completion",
+      "trigger": "PostTaskExec",
+      "description": "Logs task completion with timestamp and git diff statistics to auto/task-log.md",
+      "action": {
+        "type": "command",
+        "command": "mkdir -p docs/kiro-journal/auto && echo \"- $(date -u +%FT%TZ) $(git diff --stat HEAD | tail -1)\" >> docs/kiro-journal/auto/task-log.md",
+        "timeout": 30
+      }
+    }
+  ]
+}

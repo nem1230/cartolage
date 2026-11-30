@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Typecheck and Test After Task",
+      "trigger": "PostTaskExec",
+      "description": "Runs pnpm typecheck && pnpm test after each spec task completes",
+      "action": {
+        "type": "command",
+        "command": "pnpm typecheck && pnpm test",
+        "timeout": 120
+      }
+    }
+  ]
+}
