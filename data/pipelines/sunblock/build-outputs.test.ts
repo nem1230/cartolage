@@ -9,13 +9,17 @@ const {
   FIELD_MAP,
   computeSolarOpportunity,
   clampPercent,
+  toNullableNumber,
   buildTracts,
+  computeTractPoints,
+  joinTractsToLayer,
   validateNoNaN,
   validateNoDuplicateIds,
   assignFeatureIds,
   validateFeatureIds,
   buildManifest,
   main,
+  MISSING_VALUE_RULE,
   InvalidObjectIdError,
   InvalidFeatureIdError,
   NaNFieldError,
@@ -36,10 +40,11 @@ const poly = (objectId: number, canopy: number, x0: number, x1: number) => ({
   properties: { OBJECTID: objectId, TREE_PCT_N: canopy },
   geometry: { type: 'Polygon', coordinates: [square(x0, 0, x1, 1)] },
 });
+// Joined layers are polygons; the build joins by the Tract's interior point, so a square around x counts.
 const pt = (props: Record<string, number>, x: number) => ({
   type: 'Feature',
   properties: props,
-  geometry: { type: 'Point', coordinates: [x, 0.5] },
+  geometry: { type: 'Polygon', coordinates: [square(Math.floor(x), 0, Math.floor(x) + 1, 1)] },
 });
 
 const okJson = (body: unknown) =>
@@ -52,13 +57,14 @@ interface Opts {
   layer2?: unknown[];
   layer4?: unknown[];
   layer5?: unknown[];
+  layer1?: unknown[];
   pvwattsOk?: boolean;
 }
 
 function makeFetch(opts: Opts = {}) {
   const calls: string[] = [];
   const features: Record<number, unknown[]> = {
-    1: layer1,
+    1: opts.layer1 ?? layer1,
     2: opts.layer2 ?? [
       pt({ NEW_SFABVE: 60 }, 0.5),
       pt({ NEW_SFABVE: 140 }, 2.5),
@@ -73,7 +79,7 @@ function makeFetch(opts: Opts = {}) {
       pt({ PERCAP: 20000 }, 0.5),
       pt({ PERCAP: 30000 }, 2.5),
       pt({ PERCAP: 40000 }, 4.5),
-      pt({ PERCAP: 1 }, 99), // outside every tract: excluded
+      pt({ PERCAP: 1 }, 99), // outside every tract: never matched
     ],
   };
   const fieldNames: Record<number, string[]> = {
@@ -127,57 +133,98 @@ describe('computeSolarOpportunity and clampPercent', () => {
     expect(clampPercent(140)).toBe(100);
     expect(Number.isNaN(clampPercent(Number.NaN))).toBe(true);
   });
+  it('passes null through clampPercent and never clamps it to 0', () => {
+    expect(clampPercent(null)).toBeNull();
+    expect(clampPercent(140)).toBe(100);
+    expect(clampPercent(-5)).toBe(0);
+  });
+  it('returns null solar opportunity when sfr share or canopy is null', () => {
+    expect(
+      computeSolarOpportunity({ sfrSharePct: null, canopyFraction: 0.2, canopyShadeFactor: 0.5 }),
+    ).toBeNull();
+    expect(
+      computeSolarOpportunity({ sfrSharePct: 60, canopyFraction: null, canopyShadeFactor: 0.5 }),
+    ).toBeNull();
+  });
+  it('toNullableNumber keeps finite numbers and nulls everything else', () => {
+    expect(toNullableNumber(0)).toBe(0);
+    expect(toNullableNumber(12.5)).toBe(12.5);
+    for (const v of [null, undefined, 'x', '5', Number.NaN, Infinity]) {
+      expect(toNullableNumber(v)).toBeNull();
+    }
+  });
 });
 
 describe('buildTracts', () => {
-  const join = (entries: [number, unknown][], excludedCount: number, objectIdAgreement: number) => ({
-    byTractIndex: new Map(entries),
-    excludedCount,
-    objectIdAgreement,
-  });
-
-  it('defaults sfr_share_pct to 0, clamps it, and sums counts', () => {
-    const l1 = [poly(1, 10, 0, 1), poly(2, 10, 2, 3)];
-    const result = buildTracts({
+  const run = (l1: unknown[], l2: unknown[], l4: unknown[], l5: unknown[]) => {
+    const tractPoints = computeTractPoints(l1);
+    const matchesByLayer = {
+      2: joinTractsToLayer(l1, tractPoints, l2).matches,
+      4: joinTractsToLayer(l1, tractPoints, l4).matches,
+      5: joinTractsToLayer(l1, tractPoints, l5).matches,
+    };
+    return buildTracts({
       layer1Features: l1,
-      joinsByLayer: {
-        2: join([[0, pt({ NEW_SFABVE: 140 }, 0.5)]], 1, 0),
-        4: join(
-          [
-            [0, pt({ QMINORITY: 10 }, 0.5)],
-            [1, pt({ QMINORITY: 20 }, 2.5)],
-          ],
-          2,
-          1,
-        ),
-        5: join(
-          [
-            [0, pt({ PERCAP: 100 }, 0.5)],
-            [1, pt({ PERCAP: 200 }, 2.5)],
-          ],
-          3,
-          2,
-        ),
-      },
+      tractPoints,
+      matchesByLayer,
       fieldMap: FIELD_MAP,
       canopyShadeFactor: 0.5,
     });
+  };
+
+  it('clamps non-null values, computes solar, and leaves unmatched tracts null', () => {
+    const l1 = [poly(1, 10, 0, 1), poly(2, 10, 2, 3)];
+    const result = run(
+      l1,
+      [pt({ NEW_SFABVE: 140 }, 0.5)],
+      [pt({ QMINORITY: 10 }, 0.5), pt({ QMINORITY: 20 }, 2.5)],
+      [pt({ PERCAP: 100 }, 0.5), pt({ PERCAP: 200 }, 2.5)],
+    );
     expect(result.tracts[0].sfr_share_pct).toBe(100);
     expect(result.tracts[0].solar_opportunity).toBeCloseTo(100 * (1 - 0.5 * 0.1), 10);
-    expect(result.tracts[1].sfr_share_pct).toBe(0);
-    expect(result.excludedFeatureCount).toBe(6);
-    expect(result.objectIdAgreement).toBe(3);
+    expect(result.tracts[1].sfr_share_pct).toBeNull();
+    expect(result.tracts[1].solar_opportunity).toBeNull();
+    expect(result.missingCounts).toEqual({
+      canopy_pct: 0,
+      income_per_capita: 0,
+      bipoc_pct: 0,
+      sfr_share_pct: 1,
+      solar_opportunity: 1,
+    });
+    expect(result.joinObjectIdAgreement).toEqual({ layer2: 0, layer4: 0, layer5: 0 });
   });
 
-  it('leaves missing layer 4/5 data undefined-ish so validateNoNaN stops the run', () => {
-    const l1 = [poly(7, 10, 0, 1)];
-    const { tracts } = buildTracts({
-      layer1Features: l1,
-      joinsByLayer: { 2: join([], 0, 0), 4: join([], 0, 0), 5: join([], 0, 0) },
-      fieldMap: FIELD_MAP,
-      canopyShadeFactor: 0.5,
+  it('gives null fields for a tract with no layer 2, 4, or 5 match and validateNoNaN accepts it', () => {
+    const { tracts, missingCounts } = run([poly(7, 10, 0, 1)], [], [], []);
+    expect(tracts[0]).toMatchObject({
+      tract_id: '7',
+      canopy_pct: 10,
+      income_per_capita: null,
+      bipoc_pct: null,
+      sfr_share_pct: null,
+      solar_opportunity: null,
     });
-    expect(() => validateNoNaN(tracts)).toThrow(NaNFieldError);
+    expect(missingCounts.income_per_capita).toBe(1);
+    expect(() => validateNoNaN(tracts)).not.toThrow();
+  });
+
+  it('treats null and non-numeric source values as null, not 0', () => {
+    const l2 = [{ ...pt({}, 0.5), properties: { NEW_SFABVE: 'n/a' } }];
+    const l4 = [{ ...pt({}, 0.5), properties: { QMINORITY: null } }];
+    const { tracts } = run([poly(7, 10, 0, 1)], l2, l4, []);
+    expect(tracts[0].sfr_share_pct).toBeNull();
+    expect(tracts[0].bipoc_pct).toBeNull();
+  });
+
+  it('counts OBJECTID agreement per layer', () => {
+    const l1 = [poly(1, 10, 0, 1)];
+    const result = run(
+      l1,
+      [{ ...pt({ NEW_SFABVE: 5 }, 0.5), properties: { OBJECTID: 1, NEW_SFABVE: 5 } }],
+      [],
+      [],
+    );
+    expect(result.joinObjectIdAgreement).toEqual({ layer2: 1, layer4: 0, layer5: 0 });
   });
 });
 
@@ -194,6 +241,16 @@ describe('validateNoNaN and validateNoDuplicateIds', () => {
     expect(() => validateNoNaN([{ ...good, tract_id: '42', bipoc_pct: Number.NaN }])).toThrow(
       /Tract 42.*bipoc_pct/,
     );
+  });
+  it('accepts null in numeric fields', () => {
+    expect(() =>
+      validateNoNaN([{ ...good, income_per_capita: null, solar_opportunity: null }]),
+    ).not.toThrow();
+  });
+  it('rejects a null tract_id and a null Feature.id, naming the field', () => {
+    expect(() => validateNoNaN([{ ...good, tract_id: null }])).toThrow(/tract_id/);
+    expect(() => validateNoNaN([{ ...good, tract_id: '5', id: null }])).toThrow(/Tract 5.*"id"/);
+    expect(() => validateNoNaN([{ ...good, tract_id: null }])).toThrow(NaNFieldError);
   });
   it('names the duplicate id', () => {
     expect(() => validateNoDuplicateIds([good, { ...good }])).toThrow(DuplicateTractIdError);
@@ -231,16 +288,23 @@ describe('assignFeatureIds and validateFeatureIds', () => {
 });
 
 describe('buildManifest', () => {
-  it('records sources, assumptions, and counts', () => {
+  it('records sources, assumptions, join agreement, and missing counts', () => {
     const src = { url: 'u', retrievedAt: 't' };
+    const missingCounts = {
+      canopy_pct: 0,
+      income_per_capita: 1,
+      bipoc_pct: 2,
+      sfr_share_pct: 3,
+      solar_opportunity: 3,
+    };
     const m = buildManifest({
       sources: { layer1: src, layer2: src, layer4: src, layer5: src, pvwatts: src },
       canopyShadeFactor: 0.5,
       targetCanopyPercentage: 25,
       kWhPerKw: 1800,
       tractCount: 3,
-      excludedFeatureCount: 1,
-      joinObjectIdAgreement: 2,
+      joinObjectIdAgreement: { layer2: 2, layer4: 3, layer5: 1 },
+      missingCounts,
     });
     expect(Object.keys(m.sources).sort()).toEqual(['layer1', 'layer2', 'layer4', 'layer5', 'pvwatts']);
     expect(m.assumptions.canopyShadeFactor).toBe(0.5);
@@ -248,9 +312,12 @@ describe('buildManifest', () => {
     expect(m.assumptions.targetCanopyPercentage.source).toBeTruthy();
     expect(m.assumptions.kWhPerKw).toEqual({ value: 1800, unit: expect.any(String) });
     expect(m.tractCount).toBe(3);
-    expect(m.excludedFeatureCount).toBe(1);
-    expect(m.joinObjectIdAgreement).toBe(2);
-    expect(typeof m.missingLayer2Rule).toBe('string');
+    expect(m.joinObjectIdAgreement).toEqual({ layer2: 2, layer4: 3, layer5: 1 });
+    expect(m.missingCounts).toEqual(missingCounts);
+    expect(m.missingValueRule).toBe(MISSING_VALUE_RULE);
+    expect(typeof m.missingValueRule).toBe('string');
+    expect('excludedFeatureCount' in m).toBe(false);
+    expect('missingLayer2Rule' in m).toBe(false);
   });
 });
 
@@ -270,11 +337,23 @@ describe('main()', () => {
     ]);
     expect(fc.features[0].geometry.coordinates).toEqual([square(0, 0, 1, 1)]);
     expect(fc.features[1].properties.sfr_share_pct).toBe(100); // 140 clamped
-    expect(fc.features[2].properties.sfr_share_pct).toBe(0); // no layer 2 feature
+    expect(fc.features[2].properties.sfr_share_pct).toBeNull(); // no layer 2 feature
+    expect(fc.features[2].properties.solar_opportunity).toBeNull();
+    expect(fc.features[0].properties.solar_opportunity).toBeCloseTo(54, 10); // worked number
 
     const manifest = JSON.parse(written.get('/mem/out/manifest.json') as string);
     expect(manifest.tractCount).toBe(3);
-    expect(manifest.excludedFeatureCount).toBe(1);
+    expect('excludedFeatureCount' in manifest).toBe(false);
+    expect('missingLayer2Rule' in manifest).toBe(false);
+    expect(manifest.missingCounts).toEqual({
+      canopy_pct: 0,
+      income_per_capita: 0,
+      bipoc_pct: 0,
+      sfr_share_pct: 1,
+      solar_opportunity: 1,
+    });
+    expect(Object.keys(manifest.joinObjectIdAgreement).sort()).toEqual(['layer2', 'layer4', 'layer5']);
+    expect(manifest.missingValueRule).toBe(MISSING_VALUE_RULE);
     expect(manifest.assumptions.kWhPerKw.value).toBe(1800);
     expect(manifest.sources.layer1.retrievedAt).toBe('2026-01-02T03:04:05.000Z');
   });
@@ -285,11 +364,38 @@ describe('main()', () => {
     expect(written.size).toBe(0);
   });
 
-  it('writes nothing when a tract has no layer 4 data', async () => {
+  it('writes both files with null fields when tracts have no layer 4 or 5 match', async () => {
     const { deps, written } = makeDeps({
-      layer4: [{ type: 'Feature', properties: { QMINORITY: 30 }, geometry: { type: 'Point', coordinates: [0.5, 0.5] } }],
+      layer4: [pt({ QMINORITY: 30 }, 0.5)],
+      layer5: [],
     });
-    await expect(main(deps)).rejects.toThrow(NaNFieldError);
+    await main(deps);
+    expect(written.size).toBe(2);
+    const text = written.get('/mem/out/tracts.geojson') as string;
+    expect(text).not.toMatch(/NaN/);
+    expect(text).toContain('"bipoc_pct":null');
+    expect(text).toContain('"income_per_capita":null');
+    const fc = JSON.parse(text);
+    expect(fc.features[0].properties.bipoc_pct).toBe(30);
+    expect(fc.features[1].properties.bipoc_pct).toBeNull();
+    expect(fc.features[1].properties.income_per_capita).toBeNull();
+    const manifest = JSON.parse(written.get('/mem/out/manifest.json') as string);
+    expect(manifest.missingCounts.bipoc_pct).toBe(2);
+    expect(manifest.missingCounts.income_per_capita).toBe(3);
+  });
+
+  it('turns a non-finite source value into null instead of NaN', async () => {
+    const { deps, written } = makeDeps({ layer1: [poly(9, Number.NaN, 0, 1)] });
+    await main(deps);
+    const text = written.get('/mem/out/tracts.geojson') as string;
+    expect(text).not.toMatch(/NaN/);
+    expect(JSON.parse(text).features[0].properties.canopy_pct).toBeNull();
+  });
+
+  it('writes nothing when a tract has no OBJECTID', async () => {
+    const noId = { ...poly(9, 20, 0, 1), properties: { TREE_PCT_N: 20 } };
+    const { deps, written } = makeDeps({ layer1: [noId] });
+    await expect(main(deps)).rejects.toThrow(/tract_id/);
     expect(written.size).toBe(0);
   });
 });

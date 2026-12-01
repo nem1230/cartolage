@@ -153,7 +153,7 @@ git push
 ## Part C: Sunblock (Mon Nov 30 – Tue Dec 1) · budget ~1,000
 
 ### C1. API key (free, 2 min)
-Get a free key at developer.nrel.gov and put it in `.env` as `NREL_API_KEY=...`. (Or skip; the script falls back to `DEMO_KEY`.) **No other keys are needed.**
+Get a free key at developer.nlr.gov and put it in `.env` as `NREL_API_KEY=...`. (Or skip; the script falls back to `DEMO_KEY`.) **No other keys are needed.**
 
 ### C2. Create the spec (Sonnet 5.5)
 ```

@@ -44,19 +44,39 @@ export function reasonFor(tract: TractMetrics, medians: TractMetrics): string {
   return clean.length <= MAX_REASON_LENGTH ? clean : clean.slice(0, MAX_REASON_LENGTH);
 }
 
+export type RecommendationResult = RecommendationType | 'Not enough data';
+
+export function reasonForMissing(missing: readonly string[]): string {
+  const reason = `Not enough data: missing ${missing.join(' and ')}.`.replace(/[\r\n]+/g, ' ');
+  return reason.length <= MAX_REASON_LENGTH ? reason : reason.slice(0, MAX_REASON_LENGTH);
+}
+
+const isNum = (v: number | null): v is number => v !== null && Number.isFinite(v);
+
 export function recommendFor(
-  tracts: readonly { id: string; canopyGap: number; solarOpportunity: number }[],
-): Map<string, { type: RecommendationType; reason: string }> {
+  tracts: readonly { id: string; canopyGap: number | null; solarOpportunity: number | null }[],
+): Map<string, { type: RecommendationResult; reason: string }> {
+  const complete: { id: string; canopyGap: number; solarOpportunity: number }[] = [];
+  for (const t of tracts) {
+    if (isNum(t.canopyGap) && isNum(t.solarOpportunity)) {
+      complete.push({ id: t.id, canopyGap: t.canopyGap, solarOpportunity: t.solarOpportunity });
+    }
+  }
   const medians: TractMetrics = {
-    canopyGap: median(tracts.map((t) => t.canopyGap)),
-    solarOpportunity: median(tracts.map((t) => t.solarOpportunity)),
+    canopyGap: median(complete.map((t) => t.canopyGap)),
+    solarOpportunity: median(complete.map((t) => t.solarOpportunity)),
   };
-  const result = new Map<string, { type: RecommendationType; reason: string }>();
+  const result = new Map<string, { type: RecommendationResult; reason: string }>();
   for (const tract of tracts) {
-    result.set(tract.id, {
-      type: classifyTract(tract, medians),
-      reason: reasonFor(tract, medians),
-    });
+    if (isNum(tract.canopyGap) && isNum(tract.solarOpportunity)) {
+      const m = { canopyGap: tract.canopyGap, solarOpportunity: tract.solarOpportunity };
+      result.set(tract.id, { type: classifyTract(m, medians), reason: reasonFor(m, medians) });
+    } else {
+      const missing: string[] = [];
+      if (!isNum(tract.canopyGap)) missing.push('canopy_pct');
+      if (!isNum(tract.solarOpportunity)) missing.push('solar_opportunity');
+      result.set(tract.id, { type: 'Not enough data', reason: reasonForMissing(missing) });
+    }
   }
   return result;
 }

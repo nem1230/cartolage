@@ -17,7 +17,8 @@ export const ASSUMPTIONS = {
   canopyShadeFactor: 0.5,
 };
 
-export const MISSING_LAYER2_RULE = 'A Tract with no joined layer 2 feature gets sfr_share_pct = 0.';
+export const MISSING_VALUE_RULE =
+  'A Tract with no containing feature in a layer, or with a null or non-numeric source value, carries null for that field.';
 
 // Every field name the script expects, by layer. If the city renames a field, edit it here.
 // tractId is null for every layer: no field is shared across layers, so layers 2/4/5 are joined to
@@ -143,46 +144,35 @@ export async function queryLayerFeatures(baseUrl, layerId, fetchImpl = fetch) {
   return body.features;
 }
 
-/**
- * Joins features of layer 2/4/5 to layer 1 polygons by geometry. For each joined feature, a
- * representative point (guaranteed on its surface) is matched to the FIRST layer 1 feature, in array
- * order, that contains it (boundary counts as inside). Null geometry or no match counts as excluded.
- * If several joined features match one Tract, the first in response order is kept and the rest are
- * ignored (not counted as excluded). `objectIdAgreement` counts kept matches whose OBJECTID equals the
- * matched layer 1 OBJECTID; it is a diagnostic and never stops the build.
- * Returns { byTractIndex: Map<layer1 index, joined Feature>, excludedCount, objectIdAgreement }.
- */
-export function joinByPointInPolygon(layer1Features, joinedFeatures) {
-  const byTractIndex = new Map();
-  let excludedCount = 0;
-  let objectIdAgreement = 0;
+/** One representative point (guaranteed on the polygon's surface) per Tract polygon, aligned with layer1Features. */
+export function computeTractPoints(layer1Features) {
+  return layer1Features.map((feature) => pointOnFeature(feature));
+}
 
-  for (const joined of joinedFeatures) {
-    if (joined === null || typeof joined !== 'object' || !joined.geometry) {
-      excludedCount += 1;
-      continue;
-    }
-    const point = pointOnFeature(joined);
-    let matchIndex = -1;
-    for (let i = 0; i < layer1Features.length; i += 1) {
-      const geometry = layer1Features[i]?.geometry;
-      if (geometry && booleanPointInPolygon(point, layer1Features[i])) {
-        matchIndex = i;
-        break;
+/**
+ * Joins one layer (2, 4, or 5) to the layer 1 Tracts. For each Tract i, matches[i] is the FIRST feature, in
+ * the layer's response order, whose Polygon or MultiPolygon contains Tract i's point (boundary counts as
+ * inside), or null. Features with null geometry are skipped.
+ * `objectIdAgreement` counts Tracts whose matched OBJECTID equals the Tract's OBJECTID; it is a
+ * diagnostic and never stops the build.
+ * Returns { matches: (Feature | null)[], objectIdAgreement: number }.
+ */
+export function joinTractsToLayer(layer1Features, tractPoints, layerFeatures) {
+  const candidates = layerFeatures.filter(
+    (f) => f !== null && typeof f === 'object' && f.geometry,
+  );
+  let objectIdAgreement = 0;
+  const matches = tractPoints.map((point, i) => {
+    const match = candidates.find((f) => booleanPointInPolygon(point, f)) ?? null;
+    if (match !== null) {
+      const matchedId = match.properties?.OBJECTID;
+      if (matchedId !== undefined && matchedId === layer1Features[i]?.properties?.OBJECTID) {
+        objectIdAgreement += 1;
       }
     }
-    if (matchIndex === -1) {
-      excludedCount += 1;
-      continue;
-    }
-    if (byTractIndex.has(matchIndex)) continue;
-    byTractIndex.set(matchIndex, joined);
-    const joinedId = joined.properties?.OBJECTID;
-    if (joinedId !== undefined && joinedId === layer1Features[matchIndex].properties?.OBJECTID) {
-      objectIdAgreement += 1;
-    }
-  }
-  return { byTractIndex, excludedCount, objectIdAgreement };
+    return match;
+  });
+  return { matches, objectIdAgreement };
 }
 
 export class NaNFieldError extends Error {
@@ -229,65 +219,83 @@ export class PvwattsCallError extends Error {
 /**
  * Relative 0-100 solar opportunity index (not an energy estimate):
  * sfrSharePct * (1 - canopyShadeFactor * canopyFraction).
+ * Returns null when sfrSharePct or canopyFraction is null (never NaN, never 0).
  */
 export function computeSolarOpportunity({ sfrSharePct, canopyFraction, canopyShadeFactor }) {
+  if (sfrSharePct === null || sfrSharePct === undefined) return null;
+  if (canopyFraction === null || canopyFraction === undefined) return null;
   return sfrSharePct * (1 - canopyShadeFactor * canopyFraction);
 }
 
-/** Clamps to [0, 100]. NaN passes through so validateNoNaN can report it. */
+/** Clamps finite values to [0, 100]. null/undefined give null. NaN passes through so validateNoNaN can report it. */
 export function clampPercent(value) {
+  if (value === null || value === undefined) return null;
   if (Number.isNaN(value)) return value;
   return Math.min(100, Math.max(0, value));
 }
 
-function toNumber(value) {
-  return typeof value === 'number' ? value : Number.NaN;
+/** The value if it is a finite number, otherwise null (null, undefined, strings, NaN, Infinity). */
+export function toNullableNumber(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
 /**
- * One record per layer 1 polygon. `joinsByLayer` maps layer id (2, 4, 5) to the result of
- * joinByPointInPolygon. Returns { tracts, excludedFeatureCount, objectIdAgreement }.
+ * One record per layer 1 polygon. `matchesByLayer` maps layer id (2, 4, 5) to the `matches` array from
+ * joinTractsToLayer (first containing feature per Tract, or null). `tractPoints` is accepted for
+ * alignment with the join and is not otherwise used. A missing match or a null or non-numeric source
+ * value gives null for that field; no field is defaulted to 0. Non-null percentages are clamped to
+ * [0, 100] before solar_opportunity is computed.
+ * Returns { tracts, joinObjectIdAgreement: { layer2, layer4, layer5 }, missingCounts }.
  */
-export function buildTracts({ layer1Features, joinsByLayer, fieldMap = FIELD_MAP, canopyShadeFactor }) {
+export function buildTracts({
+  layer1Features,
+  tractPoints,
+  matchesByLayer,
+  fieldMap = FIELD_MAP,
+  canopyShadeFactor,
+}) {
+  const agreement = { 2: 0, 4: 0, 5: 0 };
+  const readJoined = (layerId, index, field) => {
+    const match = matchesByLayer[layerId]?.[index] ?? null;
+    if (match === null) return null;
+    const matchedId = match.properties?.OBJECTID;
+    if (matchedId !== undefined && matchedId === layer1Features[index]?.properties?.OBJECTID) {
+      agreement[layerId] += 1;
+    }
+    return toNullableNumber(match.properties?.[field]);
+  };
+
   const tracts = layer1Features.map((feature, index) => {
     const props = feature.properties ?? {};
-    const layer2 = joinsByLayer[2]?.byTractIndex.get(index);
-    const layer4 = joinsByLayer[4]?.byTractIndex.get(index);
-    const layer5 = joinsByLayer[5]?.byTractIndex.get(index);
-
-    const canopyPct = clampPercent(toNumber(props[fieldMap[1].canopyPct]));
-    const sfrSharePct = layer2
-      ? clampPercent(toNumber(layer2.properties?.[fieldMap[2].sfrSharePct]))
-      : 0;
-    const bipocPct = layer4
-      ? clampPercent(toNumber(layer4.properties?.[fieldMap[4].bipocPct]))
-      : Number.NaN;
-    const incomePerCapita = layer5
-      ? toNumber(layer5.properties?.[fieldMap[5].incomePerCapita])
-      : Number.NaN;
+    const canopyPct = clampPercent(toNullableNumber(props[fieldMap[1].canopyPct]));
+    const sfrSharePct = clampPercent(readJoined(2, index, fieldMap[2].sfrSharePct));
+    const bipocPct = clampPercent(readJoined(4, index, fieldMap[4].bipocPct));
+    const incomePerCapita = readJoined(5, index, fieldMap[5].incomePerCapita);
 
     return {
-      tract_id: String(props.OBJECTID),
+      tract_id: props.OBJECTID === undefined || props.OBJECTID === null ? null : String(props.OBJECTID),
       canopy_pct: canopyPct,
       income_per_capita: incomePerCapita,
       bipoc_pct: bipocPct,
       sfr_share_pct: sfrSharePct,
       solar_opportunity: computeSolarOpportunity({
         sfrSharePct,
-        canopyFraction: canopyPct / 100,
+        canopyFraction: canopyPct === null ? null : canopyPct / 100,
         canopyShadeFactor,
       }),
       geometry: feature.geometry,
     };
   });
 
-  let excludedFeatureCount = 0;
-  let objectIdAgreement = 0;
-  for (const layerId of [2, 4, 5]) {
-    excludedFeatureCount += joinsByLayer[layerId]?.excludedCount ?? 0;
-    objectIdAgreement += joinsByLayer[layerId]?.objectIdAgreement ?? 0;
+  const missingCounts = {};
+  for (const field of NUMERIC_TRACT_FIELDS) {
+    missingCounts[field] = tracts.filter((t) => t[field] === null).length;
   }
-  return { tracts, excludedFeatureCount, objectIdAgreement };
+  return {
+    tracts,
+    joinObjectIdAgreement: { layer2: agreement[2], layer4: agreement[4], layer5: agreement[5] },
+    missingCounts,
+  };
 }
 
 const NUMERIC_TRACT_FIELDS = [
@@ -298,10 +306,22 @@ const NUMERIC_TRACT_FIELDS = [
   'solar_opportunity',
 ];
 
+/**
+ * Throws NaNFieldError for NaN (or any non-finite or non-number, non-null value) in a numeric field,
+ * for a null tract_id, and for a null Feature.id once ids are assigned. A null in any other field passes.
+ */
 export function validateNoNaN(tracts) {
   for (const tract of tracts) {
+    if (tract.tract_id === null || tract.tract_id === undefined) {
+      throw new NaNFieldError(tract.tract_id, 'tract_id');
+    }
+    if ('id' in tract && (tract.id === null || tract.id === undefined)) {
+      throw new NaNFieldError(tract.tract_id, 'id');
+    }
     for (const field of NUMERIC_TRACT_FIELDS) {
-      if (typeof tract[field] !== 'number' || !Number.isFinite(tract[field])) {
+      const value = tract[field];
+      if (value === null) continue;
+      if (typeof value !== 'number' || !Number.isFinite(value)) {
         throw new NaNFieldError(tract.tract_id, field);
       }
     }
@@ -343,7 +363,7 @@ export function validateFeatureIds(tracts) {
   }
 }
 
-export const PVWATTS_URL = 'https://developer.nrel.gov/api/pvwatts/v8.json';
+export const PVWATTS_URL = 'https://developer.nlr.gov/api/pvwatts/v8.json';
 
 export const TARGET_CANOPY_SOURCE =
   'Phoenix Tree and Shade Master Plan citywide canopy goal (assumed target, not a per-tract measurement)';
@@ -355,8 +375,8 @@ export function buildManifest({
   targetCanopyPercentage,
   kWhPerKw,
   tractCount,
-  excludedFeatureCount,
   joinObjectIdAgreement,
+  missingCounts,
 }) {
   return {
     sources,
@@ -366,9 +386,15 @@ export function buildManifest({
       kWhPerKw: { value: kWhPerKw, unit: 'kWh/kW/year' },
     },
     tractCount,
-    excludedFeatureCount,
-    joinObjectIdAgreement,
-    missingLayer2Rule: MISSING_LAYER2_RULE,
+    joinObjectIdAgreement: {
+      layer2: joinObjectIdAgreement.layer2,
+      layer4: joinObjectIdAgreement.layer4,
+      layer5: joinObjectIdAgreement.layer5,
+    },
+    missingCounts: Object.fromEntries(
+      NUMERIC_TRACT_FIELDS.map((field) => [field, missingCounts[field]]),
+    ),
+    missingValueRule: MISSING_VALUE_RULE,
   };
 }
 
@@ -451,10 +477,11 @@ export async function main(deps = {}) {
     features[layerId] = await queryLayerFeatures(BASE_URL, layerId, fetchImpl);
   }
 
-  // 4. Join layers 2, 4, 5 to layer 1 by geometry.
-  const joinsByLayer = {};
+  // 4. Join layers 2, 4, 5 to the layer 1 Tracts: one point per Tract, reused for every layer.
+  const tractPoints = computeTractPoints(features[1]);
+  const matchesByLayer = {};
   for (const layerId of [2, 4, 5]) {
-    joinsByLayer[layerId] = joinByPointInPolygon(features[1], features[layerId]);
+    matchesByLayer[layerId] = joinTractsToLayer(features[1], tractPoints, features[layerId]).matches;
   }
 
   // 5. PVWatts (context only).
@@ -463,7 +490,8 @@ export async function main(deps = {}) {
   // 6-7. Build, validate.
   const built = buildTracts({
     layer1Features: features[1],
-    joinsByLayer,
+    tractPoints,
+    matchesByLayer,
     fieldMap: FIELD_MAP,
     canopyShadeFactor: ASSUMPTIONS.canopyShadeFactor,
   });
@@ -473,6 +501,7 @@ export async function main(deps = {}) {
   // 8. Ids.
   const withIds = assignFeatureIds(built.tracts);
   validateFeatureIds(withIds);
+  validateNoNaN(withIds); // a null Feature.id stops the run before anything is written
 
   // 9. Write.
   const sourceFor = (layerId) => ({ url: `${BASE_URL}/${layerId}`, retrievedAt });
@@ -488,8 +517,8 @@ export async function main(deps = {}) {
     targetCanopyPercentage: TARGET_CANOPY_PERCENTAGE,
     kWhPerKw,
     tractCount: withIds.length,
-    excludedFeatureCount: built.excludedFeatureCount,
-    joinObjectIdAgreement: built.objectIdAgreement,
+    joinObjectIdAgreement: built.joinObjectIdAgreement,
+    missingCounts: built.missingCounts,
   });
   const collection = {
     type: 'FeatureCollection',
@@ -503,6 +532,16 @@ export async function main(deps = {}) {
   const base = outDir.endsWith('/') ? outDir : `${outDir}/`;
   await writeFile(`${base}tracts.geojson`, JSON.stringify(collection));
   await writeFile(`${base}manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`);
+
+  log(`Built ${withIds.length} tracts.`);
+  for (const layerKey of ['layer2', 'layer4', 'layer5']) {
+    log(
+      `joinObjectIdAgreement ${layerKey}: ${manifest.joinObjectIdAgreement[layerKey]} of ${withIds.length}`,
+    );
+  }
+  for (const field of NUMERIC_TRACT_FIELDS) {
+    log(`missingCounts ${field}: ${manifest.missingCounts[field]}`);
+  }
   return { collection, manifest };
 }
 

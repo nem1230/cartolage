@@ -60,6 +60,27 @@ describe('buildShortlistCsv', () => {
     expect(lines[2]).toBe('p2,1,2,42,Tract area 42,90,1,Both,Phase 2');
   });
 
+  it('writes empty fields and the Not enough data text, never null/undefined/NaN', () => {
+    const nd: TractItem = {
+      ...tract('3', '55', 'Not enough data'),
+      canopy_pct: null,
+      income_per_capita: null,
+      bipoc_pct: null,
+      solar_opportunity: null,
+    };
+    const c = buildCollection(nd, b);
+    const csv = buildShortlistCsv(c, [scored(nd, Number.NaN, 1), scored(b, 55.5, 2)], ATTRIBUTION);
+    const lines = csv.split('\r\n');
+    expect(lines[1]).toBe('p1,1,3,55,Tract area 55,,1,Not enough data,Phase 1');
+    expect(lines[2]).toBe('p2,1,2,42,Tract area 42,55.5,2,Both,Phase 2');
+    expect(csv).not.toMatch(/null|undefined|NaN/);
+
+    // Tract absent from the ranking: score and rank cells are empty.
+    const csv2 = buildShortlistCsv(c, [scored(b, 55.5, 2)], ATTRIBUTION);
+    expect(csv2.split('\r\n')[1]).toBe('p1,1,3,55,Tract area 55,,,Not enough data,Phase 1');
+    expect(csv2).not.toMatch(/null|undefined|NaN/);
+  });
+
   it('ignores the adapter priority_score on the item', () => {
     const withDefault = { ...a, priority_score: 99 };
     const c = buildCollection(withDefault, b);

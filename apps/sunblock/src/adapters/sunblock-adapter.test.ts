@@ -7,6 +7,55 @@ import type { TractItem, TractProperties } from './tract-item';
 
 const RECOMMENDATIONS = ['Plant trees', 'Rooftop solar', 'Both', 'Built shade', 'Protect canopy'];
 
+const SQUARE: GeoJSON.Polygon = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [-111.9, 33.4],
+      [-111.895, 33.4],
+      [-111.895, 33.405],
+      [-111.9, 33.4],
+    ],
+  ],
+};
+
+/** Sample tracts with missing values. Invented data. */
+function nullableCollection(): GeoJSON.FeatureCollection<GeoJSON.Polygon, TractProperties> {
+  const base = sampleCollection();
+  const nullProps = {
+    income_per_capita: null,
+    bipoc_pct: null,
+    canopy_pct: null,
+    solar_opportunity: null,
+    sfr_share_pct: null,
+  };
+  base.features.push(
+    { type: 'Feature', id: 30, geometry: SQUARE, properties: { tract_id: '50', ...nullProps } },
+    // Only % people of color is present.
+    {
+      type: 'Feature',
+      id: 31,
+      geometry: SQUARE,
+      properties: { tract_id: '51', ...nullProps, bipoc_pct: 55 },
+    },
+    // Canopy present, solar missing.
+    {
+      type: 'Feature',
+      id: 32,
+      geometry: SQUARE,
+      properties: { tract_id: '52', ...nullProps, canopy_pct: 10, income_per_capita: 30000 },
+    },
+    // Solar present, canopy missing.
+    {
+      type: 'Feature',
+      id: 33,
+      geometry: SQUARE,
+      properties: { tract_id: '53', ...nullProps, solar_opportunity: 60, income_per_capita: 30000 },
+    },
+  );
+  return base;
+}
+
 /** Invented sample tracts. Ids are deliberately non-contiguous. */
 function sampleCollection(): GeoJSON.FeatureCollection<GeoJSON.Polygon, TractProperties> {
   const rows: Array<[number, string, number, number, number, number]> = [
@@ -114,6 +163,48 @@ describe('createSunblockAdapter', () => {
   });
 });
 
+describe('createSunblockAdapter with missing values', () => {
+  const find = (fc: GeoJSON.FeatureCollection, id: number) =>
+    fc.features.find((f) => f.id === id)!.properties as TractProperties;
+
+  it('passes nulls through fixture() unchanged', async () => {
+    stubFetchJson(nullableCollection());
+    const fc = await createSunblockAdapter(sunblockScoringModel).fixture!();
+    const p = find(fc, 30);
+    expect(p.income_per_capita).toBeNull();
+    expect(p.bipoc_pct).toBeNull();
+    expect(p.canopy_pct).toBeNull();
+    expect(p.solar_opportunity).toBeNull();
+    expect(p.sfr_share_pct).toBeNull();
+  });
+
+  it('keeps priority_score finite for tracts with at least one present factor', async () => {
+    stubFetchJson(nullableCollection());
+    const fc = await createSunblockAdapter(sunblockScoringModel).fixture!();
+    for (const id of [31, 32, 33]) {
+      expect(Number.isFinite(find(fc, id).priority_score)).toBe(true);
+    }
+  });
+
+  it("gives 'Not enough data' when canopy or solar is missing, with a reason", async () => {
+    stubFetchJson(nullableCollection());
+    const fc = await createSunblockAdapter(sunblockScoringModel).fixture!();
+    for (const id of [30, 31, 32, 33]) {
+      const p = find(fc, id);
+      expect(p.recommendation_type).toBe('Not enough data');
+      expect(p.recommendation_reason!.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('still gives complete tracts one of the five recommendations', async () => {
+    stubFetchJson(nullableCollection());
+    const fc = await createSunblockAdapter(sunblockScoringModel).fixture!();
+    for (const id of [3, 8, 11, 20, 21]) {
+      expect(RECOMMENDATIONS).toContain(find(fc, id).recommendation_type);
+    }
+  });
+});
+
 describe('tract item', () => {
   it('uses String(feature.id) as the item id and "Tract area {tract_id}" as the label', () => {
     const feature = sampleCollection().features[0] as GeoJSON.Feature;
@@ -148,5 +239,20 @@ describe('sunblockScoringModel', () => {
     const missing = { ...base, canopy_pct: undefined } as unknown as TractItem;
     expect(byId('canopyGap').value(missing)).toBeNull();
     expect(byId('canopyGap').value(base)).toBe(20);
+  });
+
+  it('returns null for a null income, % people of color, solar, or canopy-gap value', () => {
+    const base = toTractItem(sampleCollection().features[0] as GeoJSON.Feature);
+    const nulled = {
+      ...base,
+      income_per_capita: null,
+      bipoc_pct: null,
+      solar_opportunity: null,
+      canopy_pct: null,
+    } as TractItem;
+    expect(byId('income').value(nulled)).toBeNull();
+    expect(byId('bipoc').value(nulled)).toBeNull();
+    expect(byId('solarOpportunity').value(nulled)).toBeNull();
+    expect(byId('canopyGap').value(nulled)).toBeNull();
   });
 });

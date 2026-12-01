@@ -19,6 +19,21 @@ const SOURCE_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['pvwatts', 'NREL PVWatts v8'],
 ];
 
+const MISSING_FIELDS: ReadonlyArray<readonly [string, string]> = [
+  ['canopy_pct', 'tree canopy'],
+  ['income_per_capita', 'per-capita income'],
+  ['bipoc_pct', '% people of color'],
+  ['sfr_share_pct', 'single-family share'],
+  ['solar_opportunity', 'solar opportunity'],
+];
+
+/** Shape of the build manifest fields read here; every field may be absent. */
+export interface ManifestMissingInfo {
+  missingCounts?: Partial<Record<string, number>>;
+  joinObjectIdAgreement?: Partial<Record<'layer2' | 'layer4' | 'layer5', number>>;
+  missingValueRule?: string;
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null;
 }
@@ -81,6 +96,33 @@ export function buildAboutRows(manifest: unknown): AboutRow[] {
       kwhValue === null
         ? UNAVAILABLE
         : `each kW of rooftop panels produces about ${Math.round(kwhValue).toLocaleString('en-US')} kWh per year in Phoenix`,
+  });
+
+  const missing = isRecord(root.missingCounts) ? root.missingCounts : {};
+  for (const [key, label] of MISSING_FIELDS) {
+    const n = num(missing[key]);
+    rows.push({
+      id: `missing-${key}`,
+      label: `Tracts with no ${label} value`,
+      value: n === null ? UNAVAILABLE : String(n),
+    });
+  }
+
+  const agreement = isRecord(root.joinObjectIdAgreement) ? root.joinObjectIdAgreement : {};
+  for (const [key, label] of SOURCE_LABELS) {
+    if (key === 'layer1' || key === 'pvwatts') continue;
+    const n = num(agreement[key]);
+    rows.push({
+      id: `join-${key}`,
+      label: `${label}: tracts whose OBJECTID matches layer 1`,
+      value: n === null ? UNAVAILABLE : String(n),
+    });
+  }
+
+  rows.push({
+    id: 'missing-value-rule',
+    label: 'Missing value rule',
+    value: str(root.missingValueRule) ?? UNAVAILABLE,
   });
 
   return rows;

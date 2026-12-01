@@ -74,6 +74,11 @@ export function AboutDrawer(_props: PanelProps<TractItem>) {
               document this field.
             </li>
             <li>The areas are the City of Phoenix's tract polygons and do not carry Census tract numbers.</li>
+            <li>
+              A tract with no data for a field shows as "No data" on that field's map layer and is left out of that
+              factor in scoring. A tract gets "Not enough data" as its recommendation when its canopy or solar value is
+              missing. The counts above show how many tracts have no value for each field.
+            </li>
             <li>The solar figure is a relative 0-100 index, not an energy estimate.</li>
           </ul>
 

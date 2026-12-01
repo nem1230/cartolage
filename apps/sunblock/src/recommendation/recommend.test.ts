@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canopyGapOf, TARGET_CANOPY_PERCENTAGE } from './canopy-gap';
-import { classifyTract, median, reasonFor, recommendFor } from './recommend';
+import { classifyTract, median, reasonFor, reasonForMissing, recommendFor } from './recommend';
 
 const medians = { canopyGap: 10, solarOpportunity: 50 };
 
@@ -76,5 +76,79 @@ describe('recommendFor', () => {
     expect(result.get('a')?.type).toBe('Both');
     expect(result.get('b')?.type).toBe('Protect canopy');
     expect(result.get('c')?.type).toBe('Built shade');
+  });
+
+  it('gives "Not enough data" and names the missing field for null inputs', () => {
+    const result = recommendFor([
+      { id: 'a', canopyGap: null, solarOpportunity: 50 },
+      { id: 'b', canopyGap: 5, solarOpportunity: null },
+      { id: 'c', canopyGap: null, solarOpportunity: null },
+      { id: 'd', canopyGap: 5, solarOpportunity: 50 },
+    ]);
+    expect(result.size).toBe(4);
+    expect(result.get('a')?.type).toBe('Not enough data');
+    expect(result.get('a')?.reason).toContain('canopy_pct');
+    expect(result.get('a')?.reason).not.toContain('solar_opportunity');
+    expect(result.get('b')?.type).toBe('Not enough data');
+    expect(result.get('b')?.reason).toContain('solar_opportunity');
+    expect(result.get('b')?.reason).not.toContain('canopy_pct');
+    expect(result.get('c')?.reason).toContain('canopy_pct');
+    expect(result.get('c')?.reason).toContain('solar_opportunity');
+    expect(result.get('d')?.type).not.toBe('Not enough data');
+  });
+
+  it('computes medians over complete tracts only', () => {
+    const complete = [
+      { id: 'a', canopyGap: 20, solarOpportunity: 80 },
+      { id: 'b', canopyGap: 5, solarOpportunity: 10 },
+      { id: 'c', canopyGap: 12, solarOpportunity: 40 },
+    ];
+    const incomplete = [
+      { id: 'x', canopyGap: null, solarOpportunity: 1000 },
+      { id: 'y', canopyGap: 1000, solarOpportunity: null },
+    ];
+    const withIncomplete = recommendFor([...complete, ...incomplete]);
+    const without = recommendFor(complete);
+    for (const t of complete) {
+      expect(withIncomplete.get(t.id)).toEqual(without.get(t.id));
+    }
+    expect(without.get('c')?.type).toBe('Both');
+  });
+
+  it('gives "Not enough data" to every tract when none is complete', () => {
+    const result = recommendFor([
+      { id: 'a', canopyGap: null, solarOpportunity: 5 },
+      { id: 'b', canopyGap: 3, solarOpportunity: null },
+      { id: 'c', canopyGap: null, solarOpportunity: null },
+    ]);
+    expect(result.size).toBe(3);
+    for (const v of result.values()) expect(v.type).toBe('Not enough data');
+    expect(recommendFor([]).size).toBe(0);
+  });
+
+  it('keeps every reason within 200 characters and free of line breaks', () => {
+    const result = recommendFor([
+      { id: 'a', canopyGap: 12345.678, solarOpportunity: 99999.9 },
+      { id: 'b', canopyGap: null, solarOpportunity: 1 },
+      { id: 'c', canopyGap: null, solarOpportunity: null },
+    ]);
+    for (const v of result.values()) {
+      expect(v.reason.length).toBeGreaterThan(0);
+      expect(v.reason.length).toBeLessThanOrEqual(200);
+      expect(v.reason).not.toMatch(/[\r\n]/);
+    }
+  });
+});
+
+describe('reasonForMissing', () => {
+  it('names each missing field', () => {
+    const r = reasonForMissing(['canopy_pct', 'solar_opportunity']);
+    expect(r).toContain('canopy_pct');
+    expect(r).toContain('solar_opportunity');
+  });
+  it('is truncated to 200 characters and strips line breaks', () => {
+    const r = reasonForMissing(['a\nb'.repeat(100)]);
+    expect(r.length).toBeLessThanOrEqual(200);
+    expect(r).not.toMatch(/[\r\n]/);
   });
 });

@@ -3,7 +3,8 @@ import fc from 'fast-check';
 import { classifyTract, median, recommendFor } from './recommend';
 import type { RecommendationType } from './recommend';
 
-// Feature: sunblock, Property 3: Every tract gets exactly one recommendation (RP-SB3)
+// Feature: sunblock, Property 3: Every complete tract gets exactly one recommendation (RP-SB3)
+// **Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5**
 
 const TYPES: readonly RecommendationType[] = [
   'Plant trees',
@@ -33,8 +34,8 @@ const tractsArb: fc.Arbitrary<GenTract[]> = fc
   )
   .map((rows) => rows.map((r, i) => ({ id: String(i + 1), ...r })));
 
-describe('Property 3: every tract gets exactly one recommendation (RP-SB3)', () => {
-  it('returns one valid, self-consistent entry per tract', () => {
+describe('Property 3: every complete tract gets exactly one recommendation (RP-SB3)', () => {
+  it('returns one valid, self-consistent entry per complete tract', () => {
     fc.assert(
       fc.property(tractsArb, (tracts) => {
         const result = recommendFor(tracts);

@@ -15,6 +15,14 @@
     "7.2 Write property test RP-SB1: solar opportunity stays between 0 and 100 (required)": {
       "status": "passed",
       "lastRunTimestamp": 1796142276613
+    },
+    "13.9 Update the recommendation tests": {
+      "status": "passed",
+      "lastRunTimestamp": 1796146093592
+    },
+    "13.7 Update the solar property tests (RP-SB1 and RP-SB2)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796146393012
     }
   },
   "executionHistory": {
@@ -666,6 +674,251 @@
         "executionId": "32345625-c093-4ec1-9b3f-6f5fd8a61476",
         "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
         "timestamp": 1796142444780
+      }
+    ],
+    "13.1 Reverse the spatial join in `build.mjs`": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145347226
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145357676
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146039803
+      }
+    ],
+    "13.2 Add missing-value handling to `build.mjs`": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145347463
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146046247
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146271261
+      }
+    ],
+    "13.3 Update the manifest and the `main()` printout in `build.mjs`": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145347631
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146362510
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146446544
+      }
+    ],
+    "13.4 Write the required offset-layers join test": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145347783
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146285637
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146358714
+      }
+    ],
+    "13.5 Update `build-fields.test.ts` for the reversed join": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145347964
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146046563
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146271874
+      }
+    ],
+    "13.6 Update `build-outputs.test.ts` for null handling": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348117
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146450807
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146920501
+      }
+    ],
+    "13.7 Update the solar property tests (RP-SB1 and RP-SB2)": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348302
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146363309
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146444818
+      }
+    ],
+    "13.8 Add \"Not enough data\" to the recommendation engine": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348449
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145357877
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146040632
+      }
+    ],
+    "13.9 Update the recommendation tests": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348603
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146046822
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146272814
+      }
+    ],
+    "13.10 Make tract types, scoring model, and adapter null-aware": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348755
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146047382
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146273807
+      }
+    ],
+    "13.11 Update the adapter, scoring-model, and config tests": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145348929
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146364317
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146447642
+      }
+    ],
+    "13.12 Update the panels for null data": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145349085
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146364995
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146445845
+      }
+    ],
+    "13.13 Update the panel tests": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145349260
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146451532
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146919729
+      }
+    ],
+    "13.14 Final verification for the join fix": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796145349447
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146923781
+      },
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146966228
+      }
+    ],
+    "13. Join fix and missing-value handling": [
+      {
+        "executionId": "f735d094-3728-4ee3-ad2e-208273aed087",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796146966496
       }
     ]
   }

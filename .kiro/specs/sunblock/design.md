@@ -4,7 +4,7 @@
 
 Sunblock is the first real app on `@cartolage/skeleton`. It replaces the Vite smoke screen in `apps/sunblock` with a configured `AppConfig`, adds a one-time data-build script that turns four City of Phoenix Shade Study ArcGIS layers plus one NREL PVWatts call into a committed GeoJSON fixture, and adds Sunblock-only logic (a recommendation engine and three panels) on top of the Skeleton's existing adapter, scoring, layer, and collection primitives.
 
-The four Shade Study layers are treated as tract-level aggregates, not individual parcels. Layer 1 supplies the Tract polygons (the City of Phoenix's tract areas, with no Census tract numbers). No field is shared across the four layers, so layers 2, 4, and 5 are joined to the layer 1 polygons by a single point-in-polygon join. Layer 2 supplies `sfr_share_pct`, a percentage (the single-family-residential share, read from `NEW_SFABVE`). The solar figure is a relative 0-100 index, `sfr_share_pct × (1 − 0.5 × canopy_fraction)`, not an energy estimate. The single PVWatts call supplies only a citywide `kWh_per_kW` figure shown for context. The energy-based formula in ADR-004 (`docs/kiro-journal/decisions/ADR-004-solar-approach.md`, usable roof area × kWh_per_kW × panel density × (1 − shade)) is superseded by this relative index; ADR-004's "report estimated annual MWh" consequence does not apply to this spec.
+The four Shade Study layers are treated as tract-level aggregates, not individual parcels. Layer 1 supplies the Tract polygons (the City of Phoenix's tract areas, with no Census tract numbers). No field is shared across the four layers, so layers 2, 4, and 5 are joined to the layer 1 polygons by a single point-in-polygon join in one direction only: the script computes one point on each Tract polygon and takes the value from the feature of each layer whose polygon contains that point. A Tract with no containing feature, or whose source value is null or non-numeric, carries `null` for that field. The app shows `null` as "No data", leaves it out of scoring, and recommends "Not enough data" for a Tract with missing canopy or solar data. Layer 2 supplies `sfr_share_pct`, a percentage (the single-family-residential share, read from `NEW_SFABVE`). The solar figure is a relative 0-100 index, `sfr_share_pct × (1 − 0.5 × canopy_fraction)`, not an energy estimate. The single PVWatts call supplies only a citywide `kWh_per_kW` figure shown for context. The energy-based formula in ADR-004 (`docs/kiro-journal/decisions/ADR-004-solar-approach.md`, usable roof area × kWh_per_kW × panel density × (1 − shade)) is superseded by this relative index; ADR-004's "report estimated annual MWh" consequence does not apply to this spec.
 
 The requirements enumerate the Skeleton changes this spec makes (Introduction, 12.7, 12.9), all with generic names: the **Runtime_Value_Layer** and the pure function **`scoreToLegendClass`** in `skeleton/src/layers/`, the generic **Throttled_Push_Hook** in `AppShell`, and two added sequential palettes (`cividis`, `oranges`) in `skeleton/src/ui/tokens.ts`. Everything else the requirements ask for (panels rendered alongside the Why panel, a Collection-backed shortlist, CSV export, choropleth layers, the scoring engine) already exists in the Skeleton and is used through config. Reading the real code found one further true gap in the Skeleton's generic extension points: the ranked list and Why panel label items with `getItemId`, which is now an integer string. It is covered by a small optional `getItemLabel` config callback, justified under "Conflicts and gaps" below, as the Introduction's rule for further Skeleton changes requires.
 
@@ -33,10 +33,10 @@ flowchart TB
   subgraph Pipeline["data/pipelines/sunblock/build.mjs (human-run, never in CI/agent tests)"]
     DISC[discover fields f=pjson] --> VALID[validate FIELD_MAP]
     VALID --> QUERY[query features f=geojson]
-    QUERY --> JOIN[point-in-polygon join of layers 2/4/5 to layer 1 tracts + joinObjectIdAgreement]
+    QUERY --> JOIN[per tract: one point-on-feature point, first containing feature in layers 2/4/5, else null; joinObjectIdAgreement per layer]
     JOIN --> PV[PVWatts call: kWh_per_kW context only]
-    PV --> SOLAR[computeSolarOpportunity per tract: relative 0-100 index]
-    SOLAR --> CLAMP[clamp 0..100, validate NaN/dupe tract ids]
+    PV --> SOLAR[computeSolarOpportunity per tract: relative 0-100 index, null if canopy or sfr is null]
+    SOLAR --> CLAMP[clamp non-null 0..100, missingCounts, validate NaN / null ids / dupe tract ids]
     CLAMP --> IDS[validate OBJECTIDs numeric, assignFeatureIds 1..N by numeric OBJECTID, validateFeatureIds]
     IDS --> WRITE[write tracts.geojson + manifest.json]
   end
@@ -141,8 +141,8 @@ export const TARGET_CANOPY_PERCENTAGE = 25; // Phoenix Tree and Shade Master Pla
 export const ASSUMPTIONS = {
   canopyShadeFactor: 0.5, // the only solar assumption; no roof-area or panel-density value exists
 };
-export const MISSING_LAYER2_RULE =
-  'A Tract with no joined layer 2 feature gets sfr_share_pct = 0.'; // recorded in the Manifest (2.3, 4.6)
+export const MISSING_VALUE_RULE =
+  'A Tract with no containing feature in a layer, or with a null or non-numeric source value, carries null for that field.'; // recorded in the Manifest as missingValueRule (2.4, 2.6, 4.6)
 // Every field name the script expects, by layer, holding the real Shade Study field names. If the
 // city renames a field, the human operator edits this one constant (Requirements 1.7). tractId is
 // null for every layer: no field is shared across the layers, so the join is by geometry (Requirement 2).
@@ -161,37 +161,44 @@ export async function discoverLayerFields(baseUrl, layerId, fetchImpl = fetch) {
 export function validateFieldMap(layerId, discoveredFields, requiredFieldNames) {} // throws MissingFieldError
 export async function queryLayerFeatures(baseUrl, layerId, fetchImpl = fetch) {}   // throws ExceededTransferLimitError
 
-// The single join (Requirement 2.2, 2.4, 2.5). For each feature of layers 2/4/5:
-//   1. null/missing geometry -> counted as unmatched, pointOnFeature is not called;
-//   2. pt = pointOnFeature(feature)            // a Point guaranteed to lie on the feature's surface
-//   3. the matched Tract is the FIRST layer 1 feature, in layer 1 array order, for which
-//      booleanPointInPolygon(pt, layer1Feature) is true (boundary counts as inside, the library default);
-//      so a point on a shared edge or in overlapping polygons resolves deterministically to the earlier
-//      layer 1 feature for a given response;
-//   4. no match -> unmatched (excluded, 2.4).
-// booleanPointInPolygon accepts Polygon and MultiPolygon, honors holes, and returns true if the point is
-// inside any member polygon of a MultiPolygon, so layer 1 features are passed as-is.
-// If several features of one layer match the same Tract, the first in that layer's response order is used
-// and the rest are ignored (not counted as excluded; this tie-break is a design decision, not a requirement).
-export function joinByPointInPolygon(layer1Features, joinedFeatures) {}
-  // -> { byTractIndex: Map<number, Feature>, excludedCount: number, objectIdAgreement: number }
-  // objectIdAgreement counts every successful match where joinedFeature.properties.OBJECTID ===
-  // matchedLayer1Feature.properties.OBJECTID (2.5). It is a diagnostic only: a disagreement never stops the build.
+// The single join, tract -> layer feature (Requirements 2.2 to 2.4, 2.8). There is no feature -> tract direction:
+// no point is computed for any layer 2/4/5 feature, and a feature is never assigned to a Tract by any other test.
+//   1. tractPoints = layer1Features.map(pointOnFeature)   // ONE Point per Tract polygon, computed once and reused for layers 2, 4, 5
+//   2. for each Tract i and each layer L in {2, 4, 5}: the match is the FIRST feature of layer L, in that layer's
+//      response order, for which booleanPointInPolygon(tractPoints[i], feature) is true (boundary counts as inside,
+//      the library default); features with null/missing geometry are skipped;
+//   3. no containing feature -> no match; the Tract's field from layer L becomes null (2.4).
+// booleanPointInPolygon accepts Polygon and MultiPolygon, honors holes, and returns true if the point is inside any member
+// polygon of a MultiPolygon, so layer features are passed as-is. Each Tract has at most one match per layer. Two Tracts whose
+// points fall in the same layer feature each receive that feature's value (each match depends only on its own point); a
+// feature is never used for a Tract whose point it does not contain. If several features of one layer contain the same
+// point (overlapping polygons), the first in response order wins (a design tie-break, not a requirement).
+export function computeTractPoints(layer1Features) {}
+  // -> LngLat-order GeoJSON Point[] aligned with layer1Features (pointOnFeature on each Tract polygon)
+export function joinTractsToLayer(layer1Features, tractPoints, layerFeatures) {}
+  // -> { matches: (Feature | null)[], objectIdAgreement: number }
+  // matches[i] is the matched feature of this layer for Tract i, or null (no containing polygon).
+  // objectIdAgreement counts Tracts i with a match where match.properties.OBJECTID === layer1Features[i].properties.OBJECTID (2.8).
+  // It is a diagnostic only: a disagreement never stops the build.
+  // joinByPointInPolygon, the excludedCount return value, and every feature -> tract code path are removed.
 
 export function computeSolarOpportunity({ sfrSharePct, canopyFraction, canopyShadeFactor }) {}
   // sfrSharePct * (1 - canopyShadeFactor * canopyFraction)  -- a relative 0-100 index, not an energy estimate.
-  // Inputs: sfrSharePct in [0, 100] (already clamped), canopyFraction in [0, 1], canopyShadeFactor = 0.5.
+  // Inputs: sfrSharePct in [0, 100] (already clamped) or null, canopyFraction in [0, 1] or null, canopyShadeFactor = 0.5.
+  // Returns null when sfrSharePct or canopyFraction is null (3.8); never NaN, never 0 for a missing input.
   // Worked example: sfrSharePct 60, canopyFraction 0.2 -> 60 * (1 - 0.5 * 0.2) = 54.
   // RP-SB1 / RP-SB2 target this function directly.
 
-export function clampPercent(value) {}                       // -> clamp to [0, 100]; NaN passes through so validateNoNaN can report it
-export function buildTracts({ layer1Features, joinsByLayer, fieldMap, canopyShadeFactor }) {}
-  // -> { tracts, excludedFeatureCount, objectIdAgreement }
-  // Per layer 1 polygon: tract_id = String(properties.OBJECTID); canopy from layer 1; sfr_share_pct / bipoc_pct /
-  // income_per_capita from the joined layer 2 / 4 / 5 features; sfr_share_pct = 0 when no layer 2 feature joined (2.3);
-  // clampPercent on canopy, bipoc, sfr_share_pct (4.3), THEN computeSolarOpportunity (so it sees clamped inputs).
-  // excludedFeatureCount sums excludedCount over layers 2/4/5; objectIdAgreement sums the per-layer counts.
-export function validateNoNaN(tracts) {}                     // throws NaNFieldError(tractId, field)
+export function clampPercent(value) {}                       // -> null for null/undefined; clamp to [0, 100] for finite numbers; NaN passes through so validateNoNaN can report it
+export function toNullableNumber(value) {}                   // -> value if a finite number, else null (null, undefined, '', strings, NaN, Infinity); used for every source value (2.6)
+export function buildTracts({ layer1Features, tractPoints, matchesByLayer, fieldMap, canopyShadeFactor }) {}
+  // -> { tracts, joinObjectIdAgreement: { layer2: n, layer4: n, layer5: n }, missingCounts }
+  // Per layer 1 polygon i: tract_id = String(properties.OBJECTID); canopy_pct = toNullableNumber(layer 1 field);
+  // sfr_share_pct / bipoc_pct / income_per_capita = toNullableNumber(field of matchesByLayer[L][i]) or null when matches[i] is null;
+  // clampPercent on canopy, bipoc, sfr_share_pct (4.3), THEN computeSolarOpportunity (so it sees clamped inputs);
+  // solar_opportunity is null when canopy_pct or sfr_share_pct is null (3.8). No field is ever defaulted to 0.
+  // missingCounts = { canopy_pct, income_per_capita, bipoc_pct, sfr_share_pct, solar_opportunity } counts of null values (2.7).
+export function validateNoNaN(tracts) {}                     // throws NaNFieldError(tractId, field) for NaN in any numeric field, and for a null tract_id (or null Feature.id once assigned); a null in any other field is allowed (4.4)
 export function validateNoDuplicateIds(tracts) {}             // throws DuplicateTractIdError(tractId)
 export function assignFeatureIds(tracts) {}
   // 1. every tract_id must be a canonical base-10 integer string: Number.isSafeInteger(Number(tract_id)) and
@@ -199,8 +206,8 @@ export function assignFeatureIds(tracts) {}
   //    InvalidObjectIdError(tract_id). Canonical form also makes string-uniqueness equal numeric-uniqueness.
   // 2. sorts a copy by Number(tract_id) ascending (numeric, never a string or locale comparison); returns tracts with id = 1..N
 export function validateFeatureIds(tracts) {}                 // throws InvalidFeatureIdError(id) unless every id is a unique positive integer
-export function buildManifest({ sources, canopyShadeFactor, targetCanopyPercentage, kWhPerKw, tractCount, excludedFeatureCount, joinObjectIdAgreement }) {}
-  // also writes missingLayer2Rule: MISSING_LAYER2_RULE
+export function buildManifest({ sources, canopyShadeFactor, targetCanopyPercentage, kWhPerKw, tractCount, joinObjectIdAgreement, missingCounts }) {}
+  // joinObjectIdAgreement is { layer2, layer4, layer5 }; also writes missingValueRule: MISSING_VALUE_RULE; no excluded-feature count
 export async function fetchPvwatts({ apiKey, fetchImpl = fetch }) {} // -> { kWhPerKw }; throws PvwattsCallError
 
 export async function main() {} // orchestrates everything above, writes tracts.geojson + manifest.json
@@ -214,14 +221,14 @@ if (invokedDirectly) {
 Orchestration order inside `main()`, matching the acceptance criteria exactly:
 
 1. Discover fields for layers 1, 2, 4, 5 (Requirement 1.1). Discovery failures (network/non-2xx/invalid JSON) stop immediately and name the layer, request type, and reason (1.5).
-2. Validate every FIELD_MAP-named field against each layer's discovered fields. If **any** field is missing, print all four layers' ids and full discovered-field lists (1.7), report the specific missing layer/category (1.3), and stop — **no feature-data query runs for any layer** in this case, since the join would fail regardless. This single gate also covers 2.3's "stop, do not default to 0" case: a schema-level missing `sfrSharePct` field (`NEW_SFABVE`) on layer 2 is caught here, before any join runs. A *tract* with no joined layer-2 *feature* (schema is fine, this one tract has none) is a separate, expected per-tract case handled later in `buildTracts`, which sets `sfr_share_pct` to 0 and relies on the rule recorded in the Manifest as `missingLayer2Rule` (2.3, 4.6). FIELD_MAP holds the real field names, so no operator confirmation step precedes a run; the all-fields printout exists only to help edit FIELD_MAP after a failure.
+2. Validate every FIELD_MAP-named field against each layer's discovered fields. If **any** field is missing, print all four layers' ids and full discovered-field lists (1.7), report the specific missing layer/category (1.3), and stop — **no feature-data query runs for any layer** in this case, since the join would fail regardless. This single gate also covers 2.5's "stop, do not set any value" case: a schema-level missing `sfrSharePct` field (`NEW_SFABVE`) on layer 2 is caught here, before any join runs. A *tract* with no containing layer-2 *feature*, or with a null source value (schema is fine, this one tract has no usable value), is a separate, expected per-tract case handled later in `buildTracts`, which sets `sfr_share_pct` to `null` (2.4, 2.6) and records the rule in the Manifest as `missingValueRule`. FIELD_MAP holds the real field names, so no operator confirmation step precedes a run; the all-fields printout exists only to help edit FIELD_MAP after a failure.
 3. Query feature data for all four layers (1.2); any `exceededTransferLimit: true` response stops and names the layer (1.6).
-4. For each of layers 2, 4, 5: call `joinByPointInPolygon(layer1Features, layerFeatures)` (2.2). It returns the per-Tract match, the layer's excluded-feature count (2.4), and its `objectIdAgreement` count (2.5). There is no shared-id detection and no ambiguity stop, because no id field is used.
+4. `computeTractPoints(layer1Features)` computes one `pointOnFeature` Point per Tract (2.2). For each of layers 2, 4, 5: call `joinTractsToLayer(layer1Features, tractPoints, layerFeatures)` (2.2 to 2.4). It returns, per Tract, the first containing feature or `null`, plus that layer's `objectIdAgreement` count (2.8). There is no feature -> tract matching, no excluded-feature count, no shared-id detection, and no ambiguity stop, because no id field is used.
 5. Call PVWatts once (3.1) and keep `kWhPerKw` for the Manifest only; on failure, halt without writing anything (3.2).
-6. `buildTracts` assembles one record per layer-1 polygon: `tract_id = String(OBJECTID)`; `sfr_share_pct` from the layer-2 join (default 0 when no joined feature, 2.3); canopy, BIPOC, and `sfr_share_pct` clamped with `clampPercent` (4.3); then `computeSolarOpportunity` (3.4) on the clamped values. It sums `excludedFeatureCount` over layers 2/4/5 and `objectIdAgreement` over layers 2/4/5. A Tract with no joined layer 4 or layer 5 feature has `undefined` for BIPOC or income, which becomes `NaN` and is stopped by `validateNoNaN` in the next step per 4.4. Only layer 2 has the 0 default.
-7. `validateNoNaN` (4.4) and `validateNoDuplicateIds` (4.5). Any failure halts without writing `tracts.geojson` or `manifest.json`.
+6. `buildTracts` assembles one record per layer-1 polygon: `tract_id = String(OBJECTID)`; `canopy_pct`, `sfr_share_pct`, `bipoc_pct`, and `income_per_capita` read with `toNullableNumber` from layer 1 and from each layer's matched feature (`null` when there is no match or the source value is null or non-numeric, 2.4, 2.6); non-null canopy, BIPOC, and `sfr_share_pct` clamped with `clampPercent` (4.3); then `computeSolarOpportunity` (3.4) on the clamped values, which is `null` when `canopy_pct` or `sfr_share_pct` is `null` (3.8). It returns the per-layer `joinObjectIdAgreement` and the per-field `missingCounts` (2.7, 2.8). No field defaults to 0 or `undefined`. `main()` prints `joinObjectIdAgreement` and `missingCounts` (2.7, 2.8).
+7. `validateNoNaN` (4.4) fails on `NaN` in any numeric field and on a `null` `tract_id`; a `null` in any other field passes. `validateNoDuplicateIds` (4.5) runs next. Any failure halts without writing `tracts.geojson` or `manifest.json`.
 8. `assignFeatureIds` (4.7) runs after the duplicate check. It first requires every `tract_id` to be a canonical integer string, throwing `InvalidObjectIdError` naming the offending value otherwise (for example a missing, empty, non-numeric, or fractional `OBJECTID`). It then sorts by `Number(tract_id)` ascending, so `"9"` precedes `"10"` and `"100"`, and assigns ids 1..N. Because duplicates were rejected and canonical strings map one-to-one to numbers, the sort key is unique and ids are deterministic across runs. `validateFeatureIds` (4.8) then confirms every `Feature.id` is a unique positive integer. It is a guard against a future change to the assignment step. On failure it throws `InvalidFeatureIdError` naming the offending id. Either error makes the script exit non-zero without writing either file.
-9. Write `apps/sunblock/public/data/tracts.geojson` (one Feature per tract, top-level `id: number` from step 8, `properties.tract_id: string` holding the layer 1 `OBJECTID`, geometry already in `[lng, lat]` order from the `outSR=4326&f=geojson` query — Requirements 4.1/4.2 are satisfied by not transforming coordinates at all) and `manifest.json` (`buildManifest`, including `kWhPerKw` with its unit, `joinObjectIdAgreement`, and `missingLayer2Rule`; Requirement 4.6/3.7/11's source material).
+9. Write `apps/sunblock/public/data/tracts.geojson` (one Feature per tract, top-level `id: number` from step 8, `properties.tract_id: string` holding the layer 1 `OBJECTID`, nullable numeric properties serialized as JSON `null`, geometry already in `[lng, lat]` order from the `outSR=4326&f=geojson` query — Requirements 4.1/4.2 are satisfied by not transforming coordinates at all) and `manifest.json` (`buildManifest`, including `kWhPerKw` with its unit, per-layer `joinObjectIdAgreement`, `missingCounts`, and `missingValueRule`; Requirement 4.6/3.7/11's source material). `validateNoNaN` also fails on a `null` `Feature.id`, checked after step 8.
 
 **Turf dependencies (verified against the repo, `pnpm-workspace.yaml`, and the npm registry).** `@turf/distance` is declared only in `skeleton/package.json` (`^7.2.0`) and is installed at `skeleton/node_modules/@turf/distance`, a symlink into `node_modules/.pnpm/@turf+distance@7.4.0`. The repository root has no `node_modules/@turf` directory, so `build.mjs` (which lives outside every workspace package) cannot import that copy. `@turf/point-on-feature` and `@turf/boolean-point-in-polygon` are **not installed yet**; Task 1.1 adds both to the root `package.json` `devDependencies` (suggested range `^7.4.0`, matching the installed `@turf/distance` 7.4.0). What was confirmed without an installed copy: the npm registry lists `@turf/point-on-feature@7.4.0` (ESM, types at `dist/esm/index.d.ts`, depending on `@turf/boolean-point-in-polygon@7.4.0`), and Turf's `master` source exports `pointOnFeature(geojson: AllGeoJSON): Feature<Point>` and `booleanPointInPolygon(point: Coord, polygon: Feature<Polygon | MultiPolygon> | Polygon | MultiPolygon, options?: { ignoreBoundary?: boolean }): boolean`, both as named and default exports. The 7.4.0 `.d.ts` files were not inspected, so the named-import form above should be re-checked with `pnpm typecheck`/a test import once Task 1.1 installs the packages.
 
@@ -336,13 +343,14 @@ export const tractLabel = (t: TractItem): string => `Tract area ${t.tract_id}`; 
 // sunblock-adapter.ts
 export interface TractProperties {
   tract_id: string; // layer 1 OBJECTID as a string, e.g. "17", display only (not a Census tract number)
-  canopy_pct: number;
-  income_per_capita: number;
-  bipoc_pct: number; // from the city 'minority' field (QMINORITY); name unchanged
-  sfr_share_pct: number; // single-family-residential share, clamped to [0, 100]
-  solar_opportunity: number; // relative 0-100 index, not an energy estimate
+  // The five numeric fields are nullable (null = no data; Requirements 2.4, 2.6, 5.11, 5.12). tract_id is never null.
+  canopy_pct: number | null;
+  income_per_capita: number | null;
+  bipoc_pct: number | null; // from the city 'minority' field (QMINORITY); name unchanged
+  sfr_share_pct: number | null; // single-family-residential share, clamped to [0, 100]
+  solar_opportunity: number | null; // relative 0-100 index, not an energy estimate; null when canopy_pct or sfr_share_pct is null
   priority_score?: number;
-  recommendation_type?: RecommendationType;
+  recommendation_type?: RecommendationResult; // five RecommendationTypes for complete tracts, or 'Not enough data'
   recommendation_reason?: string;
 }
 
@@ -362,7 +370,7 @@ export function createSunblockAdapter(model: ScoringModel<TractItem>): DataAdapt
       const items = fc.features.map(toTractItem); // item.id = String(feature.id)
       const ranked = scoreItems(items, model, defaults, (t) => t.id);
       const scoreById = new Map(ranked.map((r) => [r.id, r.score]));
-      const recs = recommendFor(items); // Map<String(feature.id), { type, reason }>
+      const recs = recommendFor(items); // Map<String(feature.id), { type: RecommendationResult, reason }>; null fields pass through unchanged
       for (const feature of fc.features) {
         // feature.id is NOT read-modify-written here: the Build_Script's integer id is left untouched (5.8).
         const id = String(feature.id);
@@ -387,12 +395,12 @@ export function createSunblockAdapter(model: ScoringModel<TractItem>): DataAdapt
 
 | Factor id | label | value() | direction | normalize |
 |---|---|---|---|---|
-| `income` | Per-capita income | `t.income_per_capita` | `lower-is-better` | `minmax` |
-| `bipoc` | % people of color (city 'minority' field) | `t.bipoc_pct` | `higher-is-better` | `minmax` |
+| `income` | Per-capita income | `t.income_per_capita` (null stays null) | `lower-is-better` | `minmax` |
+| `bipoc` | % people of color (city 'minority' field) | `t.bipoc_pct` (null stays null) | `higher-is-better` | `minmax` |
 | `canopyGap` | Canopy gap | `t.canopy_pct == null ? null : canopyGapOf(t.canopy_pct)` | `higher-is-better` | `minmax` |
-| `solarOpportunity` | Solar opportunity (relative 0-100 index) | `t.solar_opportunity` | `higher-is-better` | `minmax` |
+| `solarOpportunity` | Solar opportunity (relative 0-100 index) | `t.solar_opportunity` (null stays null) | `higher-is-better` | `minmax` |
 
-The factor labels feed the Skeleton's Why panel breakdown and the About_Drawer's default-weight list (7.5), so "% people of color (city 'minority' field)" appears wherever the BIPOC factor is named. The property name `bipoc_pct` is unchanged; only the user-facing label changes.
+A null value is returned as `null`, which the Skeleton Scoring_Engine's fixed exclude-factor policy removes from that Tract's Priority_Score; the remaining factors are re-weighted and the Why panel shows the factor as missing (Requirement 7.6). The engine already treats `null` and non-finite values as missing, so no Skeleton change is needed. Known limit: a Tract with all four factors `null` scores 0 under the engine's rules. The factor labels feed the Skeleton's Why panel breakdown and the About_Drawer's default-weight list (7.5), so "% people of color (city 'minority' field)" appears wherever the BIPOC factor is named. The property name `bipoc_pct` is unchanged; only the user-facing label changes.
 
 The `defineApp<TractItem>` config wires the id and label contract: `toItem: toTractItem`, `getItemId: (t) => t.id`, `getItemLabel: tractLabel` (the Skeleton option added above), and the ScoringModel/`scoreItems` calls use `item.id` (via `getItemId`), so every id in the app is `String(feature.id)`.
 
@@ -427,15 +435,16 @@ Flow on weight change (Requirement 13.3): `WeightSliders` (Skeleton) → `useShe
 
 ### 5. Recommendation engine (`apps/sunblock/src/recommendation/recommend.ts`)
 
-Pure functions only, no Skeleton import beyond types:
+Pure functions only, no Skeleton import beyond types. The type union separates the five types, which only a Complete_Tract can receive, from the result type that adds "Not enough data":
 
 ```ts
 export type RecommendationType = 'Plant trees' | 'Rooftop solar' | 'Both' | 'Built shade' | 'Protect canopy';
+export type RecommendationResult = RecommendationType | 'Not enough data';
 
 export function median(values: readonly number[]): number {}
 
 export function classifyTract(
-  tract: { canopyGap: number; solarOpportunity: number },
+  tract: { canopyGap: number; solarOpportunity: number }, // a Complete_Tract: both non-null
   medians: { canopyGap: number; solarOpportunity: number },
 ): RecommendationType {
   if (tract.canopyGap === 0) return 'Protect canopy';
@@ -452,21 +461,27 @@ export function reasonFor(
   medians: { canopyGap: number; solarOpportunity: number },
 ): string {} // <=200 chars, no \r or \n, names both raw values and each one's at/above-or-below-median comparison
 
+export function reasonForMissing(tract: { canopyGap: number | null; solarOpportunity: number | null }): string {}
+  // <=200 chars, no \r or \n, names each missing field (8.9)
+
 export function recommendFor(
-  tracts: readonly { id: string; canopyGap: number; solarOpportunity: number }[],
-): Map<string, { type: RecommendationType; reason: string }> {}
-  // computes medians once across all tracts, then classifyTract + reasonFor per tract (Requirement 8.8: this file, not skeleton/)
+  tracts: readonly { id: string; canopyGap: number | null; solarOpportunity: number | null }[],
+): Map<string, { type: RecommendationResult; reason: string }> {}
+  // 1. complete = tracts where canopyGap !== null and solarOpportunity !== null
+  // 2. medians are computed once over `complete` only; a tract with a null input never affects either median (8.2)
+  // 3. complete tract -> classifyTract + reasonFor; any other tract -> { type: 'Not enough data', reason: reasonForMissing }
+  // 4. returns exactly one entry per input tract (8.10). If `complete` is empty, no median is needed and every tract is 'Not enough data'.
 ```
 
-`classifyTract`'s five branches are mutually exclusive and exhaustive by construction (`canopyGap === 0` is checked first; the remaining four combinations of two booleans cover every other case) — the basis for RP-SB3.
+`canopyGap` is `canopyGapOf(canopy_pct)` when `canopy_pct` is non-null, otherwise `null`. `classifyTract`'s five branches are mutually exclusive and exhaustive by construction (`canopyGap === 0` is checked first; the remaining four combinations of two booleans cover every other case), and `recommendFor` routes every non-complete tract to "Not enough data". RP-SB3 therefore targets Complete_Tracts, and the "Not enough data" route is covered by example tests.
 
 ### 6. Panels and the panel-slot mechanism
 
 `AppConfig.panels?: Record<string, ComponentType<PanelProps<F>>>` already exists and is already rendered unconditionally, together with `WhyPanel`, by `SidePanel.tsx` — **no Skeleton change is needed** for Requirements 9.1, 10.1, or 11.1. Each panel is a plain component receiving only `{ selected, items }` (both already carry everything needed, since `F` = `TractItem` includes every Tract property, both `id` and `tract_id`, and `items` is the live `ScoredItem<TractItem>[]` ranking under the *current* weight vector). Panels show `tractLabel(item)` ("Tract area 17"), never the integer id:
 
-- **`RecommendationPanel`**: `selected === null` → placeholder text (9.3); otherwise `selected.item.recommendation_type` + `.recommendation_reason` (9.2).
-- **`ShortlistPanel`**: owns its own `useState` `Collection<TractItem>` seeded via `createCollection([{id:'phase-1',label:'Phase 1'}, {id:'phase-2',label:'Phase 2'}, {id:'phase-3',label:'Phase 3'}])`. "Add" calls `addItem`; a `{ ok: false, error: { code: 'DUPLICATE_ITEM' } }` result (10.3) renders an inline error and leaves state untouched (the Skeleton's `addItem` already leaves the collection unchanged on any error — no new behavior to build here, just to call). "Remove" calls `removeItem`. Drag reorder/move is a `@dnd-kit/core` `DndContext` with `KeyboardSensor` registered alongside `PointerSensor` (10.5/10.6); `onDragEnd` resolves the destination bucket + index and calls `moveItem`. Collection item ids are `item.id` (`String(feature.id)`), and rows display `tractLabel(item)`. CSV export reads `rank`/`score` for each shortlisted id from `props.items` (the live `ScoredItem[]`, not the adapter's stale `priority_score`) via a `Map<id, ScoredItem>` built once per render, satisfying 10.7's "current weight vector at export time" exactly; `meta.attributions = [SUNBLOCK_ATTRIBUTION]`. The Skeleton's `exportCsv` already emits leading `bucket`, `position`, and `id` columns (the `id` column is the Feature_Id string) and a trailing attribution row, so the panel passes extra `CsvColumn`s in this order: `tract_id`, `label` (`"Tract area {tract_id}"`), `priority_score`, `rank`, `recommendation_type`, `phase`. A column's `value(item)` cannot see the bucket, so `phase` looks up the item's bucket label in a `Map<id, phaseLabel>` built from the collection at export time. No Skeleton change is needed for the CSV.
-- **`AboutDrawer`**: owns a `useState` open/closed toggle and fetches `/data/manifest.json` once (on mount or first open); renders each manifest-sourced fact defensively (`value ?? 'unavailable'`, 11.4) alongside seven hardcoded disclosure paragraphs (11.5–11.11) that do not depend on the manifest at all. The three added disclosures are: `NEW_SFABVE` is interpreted as the single-family-residential share and the City of Phoenix does not document the field (11.9); the areas are the City's tract polygons without Census tract numbers (11.10); the solar figure is a relative 0-100 index, not an energy estimate (11.11). The manifest-sourced facts (11.2–11.3) are the source URL and retrieval date per layer and for PVWatts, the canopy-shading-factor (0.5, a dimensionless fraction), the assumed target canopy (25%, with its source), and the citywide-context line built from `assumptions.kWhPerKw` as "each kW of rooftop panels produces about N kWh per year in Phoenix" (N rounded for display). The drawer has no roof-area or panel-density row, because the Manifest holds no such values. A missing `kWhPerKw` shows "unavailable" for that line only (11.4).
+- **`RecommendationPanel`**: `selected === null` → placeholder text (9.3); otherwise `selected.item.recommendation_type` (a `RecommendationResult`, so "Not enough data" for a tract that is not complete) + `.recommendation_reason` (9.2).
+- **`ShortlistPanel`**: owns its own `useState` `Collection<TractItem>` seeded via `createCollection([{id:'phase-1',label:'Phase 1'}, {id:'phase-2',label:'Phase 2'}, {id:'phase-3',label:'Phase 3'}])`. "Add" calls `addItem`; a `{ ok: false, error: { code: 'DUPLICATE_ITEM' } }` result (10.3) renders an inline error and leaves state untouched (the Skeleton's `addItem` already leaves the collection unchanged on any error — no new behavior to build here, just to call). "Remove" calls `removeItem`. Drag reorder/move is a `@dnd-kit/core` `DndContext` with `KeyboardSensor` registered alongside `PointerSensor` (10.5/10.6); `onDragEnd` resolves the destination bucket + index and calls `moveItem`. Collection item ids are `item.id` (`String(feature.id)`), and rows display `tractLabel(item)`. CSV export reads `rank`/`score` for each shortlisted id from `props.items` (the live `ScoredItem[]`, not the adapter's stale `priority_score`) via a `Map<id, ScoredItem>` built once per render, satisfying 10.7's "current weight vector at export time" exactly; `meta.attributions = [SUNBLOCK_ATTRIBUTION]`. The Skeleton's `exportCsv` already emits leading `bucket`, `position`, and `id` columns (the `id` column is the Feature_Id string) and a trailing attribution row, so the panel passes extra `CsvColumn`s in this order: `tract_id`, `label` (`"Tract area {tract_id}"`), `priority_score`, `rank`, `recommendation_type`, `phase`. Any `null` or `undefined` cell value is written as an empty field, never as the text "null", "undefined", or "NaN" (10.8); a "Not enough data" result is written as that text. A column's `value(item)` cannot see the bucket, so `phase` looks up the item's bucket label in a `Map<id, phaseLabel>` built from the collection at export time. No Skeleton change is needed for the CSV.
+- **`AboutDrawer`**: owns a `useState` open/closed toggle and fetches `/data/manifest.json` once (on mount or first open); renders each manifest-sourced fact defensively (`value ?? 'unavailable'`, 11.4) alongside seven hardcoded disclosure paragraphs (11.5–11.11) that do not depend on the manifest at all. The three added disclosures are: `NEW_SFABVE` is interpreted as the single-family-residential share and the City of Phoenix does not document the field (11.9); the areas are the City's tract polygons without Census tract numbers (11.10); the solar figure is a relative 0-100 index, not an energy estimate (11.11). The manifest-sourced facts (11.2–11.3) are the source URL and retrieval date per layer and for PVWatts, the canopy-shading-factor (0.5, a dimensionless fraction), the assumed target canopy (25%, with its source), and the citywide-context line built from `assumptions.kWhPerKw` as "each kW of rooftop panels produces about N kWh per year in Phoenix" (N rounded for display). The drawer has no roof-area or panel-density row, because the Manifest holds no such values. A missing `kWhPerKw` shows "unavailable" for that line only (11.4). The drawer also lists `missingCounts` (the number of tracts with no data for each of the five nullable fields) read from the manifest, with a short note that such tracts show as "No data", are left out of that factor in scoring, and get the recommendation "Not enough data" when canopy or solar is missing (11.12); an absent `missingCounts` or an absent single field shows "unavailable" for that count only, via the same `about-facts.ts` helper.
 
 `@dnd-kit/core`, `@dnd-kit/sortable`, and `@dnd-kit/utilities` are added to `apps/sunblock/package.json` (already named in `tech.md`'s approved stack, so this is not a new-dependency decision needing justification beyond "first use").
 
@@ -500,9 +515,16 @@ interface Manifest {
     kWhPerKw: { value: number; unit: string }; // PVWatts annual AC output per kW, unit 'kWh/kW/year'; citywide context only
   };
   tractCount: number;
-  excludedFeatureCount: number; // features of layers 2/4/5 that matched no Tract (2.4)
-  joinObjectIdAgreement: number; // joins where the joined OBJECTID equals the matched layer 1 OBJECTID (2.5); diagnostic only
-  missingLayer2Rule: string; // 'A Tract with no joined layer 2 feature gets sfr_share_pct = 0.' (2.3)
+  // No excluded-feature count: matching runs tract -> feature only, so no feature is ever "excluded".
+  joinObjectIdAgreement: { layer2: number; layer4: number; layer5: number }; // per layer: Tracts whose matched feature OBJECTID equals the Tract OBJECTID (2.8); diagnostic only
+  missingCounts: {
+    canopy_pct: number;
+    income_per_capita: number;
+    bipoc_pct: number;
+    sfr_share_pct: number;
+    solar_opportunity: number;
+  }; // per field: Tracts whose value is null (2.7); shown in the About_Drawer (11.12)
+  missingValueRule: string; // 'A Tract with no containing feature in a layer, or with a null or non-numeric source value, carries null for that field.' (2.4, 2.6)
 }
 ```
 
@@ -515,10 +537,10 @@ interface Manifest {
 | Build script: discovery/query network error, non-2xx, invalid JSON | Stop, name layer id + request type + reason (1.5); nothing written. |
 | Build script: `exceededTransferLimit` | Stop, name the layer id (1.6); nothing written. |
 | Build script: FIELD_MAP field missing from a layer's schema | Stop, print all four layers' fields (1.7), name the failing layer/category (1.3); no feature query runs; nothing written. |
-| Build script: a layer 2/4/5 feature lies in no layer 1 polygon (or has null geometry) | Not an error. The feature is excluded and counted in `excludedFeatureCount` in the Manifest (2.4). |
+| Build script: no layer 2/4/5 polygon contains a Tract's Tract_Point, or a matched feature's source value is null or non-numeric | Not an error. The Tract's field is `null` (never `NaN`, never 0), counted in `missingCounts`, and solar_opportunity is `null` if canopy or sfr is null (2.4, 2.6, 2.7, 3.8). |
 | Build script: joined `OBJECTID` differs from the matched layer 1 `OBJECTID` | Not an error. Only `joinObjectIdAgreement` is lower; the build continues (2.5). |
 | Build script: PVWatts failure | Halt before writing anything (3.2). |
-| Build script: NaN after clamping / duplicate tract id | Nonzero exit, name the tract+field or the id (4.4/4.5); nothing written. |
+| Build script: NaN after clamping, a null `tract_id` or `Feature.id`, or a duplicate tract id | Nonzero exit, name the tract+field or the id (4.4/4.5); nothing written. A null in any other field is not an error. |
 | Build script: a layer 1 `OBJECTID` is missing, empty, non-numeric, fractional, or not a canonical integer string | `assignFeatureIds` throws `InvalidObjectIdError` naming the offending `tract_id` value; nonzero exit; neither file written. No acceptance criterion names this case; it protects the numeric ordering required by 4.7. |
 | Build script: a `Feature.id` is not a unique positive integer | `validateFeatureIds` throws `InvalidFeatureIdError` naming the offending id; nonzero exit; neither file written (4.8). |
 | Runtime_Value_Layer: a mounted feature has a missing, string, or non-integer `id` | `setRuntimeValues` ignores it (never throws); the feature stays in the "No data" color. Generic Skeleton behavior; cannot happen for a correctly built Tracts_File. |
@@ -534,9 +556,9 @@ Pure logic (`build.mjs`'s field/join/formula/validation functions, `scoreToLegen
 
 **Required** (must pass in a single `pnpm test` run, no network, mocked HTTP, small invented tract samples):
 
-- **RP-SB1** — Solar opportunity stays between 0 and 100 inclusive. Targets `computeSolarOpportunity` directly.
-- **RP-SB2** — Solar opportunity never increases when canopy increases (fixed `sfr_share_pct`). Targets `computeSolarOpportunity` directly.
-- **RP-SB3** — Every scored tract gets exactly one recommendation. Targets `classifyTract`/`recommendFor` directly.
+- **RP-SB1** — Solar opportunity stays between 0 and 100 inclusive for non-null inputs and is null when an input is null. Targets `computeSolarOpportunity` directly.
+- **RP-SB2** — Solar opportunity never increases when canopy increases (fixed `sfr_share_pct`, non-null inputs) and is null when an input is null. Targets `computeSolarOpportunity` directly.
+- **RP-SB3** — Every complete tract gets exactly one of the five recommendation types. Targets `classifyTract`/`recommendFor` directly.
 - **RP-SB4** — The class used to paint a score equals the class used by the legend for that same score, for finite in-range, finite out-of-range, and non-finite scores, because both call `scoreToLegendClass`. Targets `scoreToLegendClass` directly; no MapLibre, no map rendering.
 
 **Optional automated tests, required behavior** (per the requirements document's own framing — implement only if the ~12-task budget allows; the behavior ships regardless):
@@ -548,13 +570,13 @@ Pure logic (`build.mjs`'s field/join/formula/validation functions, `scoreToLegen
 **Other candidate properties identified in prework, implemented as unit/example tests instead of new PBT tasks** (keeps the task count near the ~12 budget; the spec's own required-property table scopes formal PBT to exactly RP-SB1–4):
 
 - Build script: one worked numeric example for the exact solar formula (3.4): `sfrSharePct` 60, `canopyFraction` 0.2, `canopyShadeFactor` 0.5 gives 54, and `sfrSharePct` 100 with `canopyFraction` 1 gives 50; one example per stop-and-report path (1.3/1.5/1.6/3.2/4.4/4.5) using mocked `fetchImpl`; one clamp example at each boundary (4.3), including that an out-of-range `sfr_share_pct` (for example 140) is clamped to 100 before the index is computed; a field-discovery example asserting that a `?f=pjson` response missing `NEW_SFABVE` on layer 2 stops the build, requests no feature data, and prints all four layers' field names (1.3, 1.7, 2.3).
-- Join (2.1–2.5, 4.6), with tiny invented square polygons: a joined feature whose representative point lies inside a layer 1 polygon is matched to it; a joined feature outside every polygon is excluded and counted once in `excludedCount`; a joined feature whose point lies on the shared edge of two layer 1 polygons resolves to the earlier one in layer 1 order; a MultiPolygon layer 1 feature matches a point in either of its members; a point inside a hole is not matched to that polygon; a layer 2 feature with null geometry is counted as excluded; a Tract with no joined layer 2 feature gets `sfr_share_pct` 0 and the Manifest carries `missingLayer2Rule`; `objectIdAgreement` counts matches whose `OBJECTID` values are equal and does not stop the build when some differ. These tests call `joinByPointInPolygon` and `buildTracts` directly, with no network.
+- Join (2.1–2.8, 3.8, 4.6), with tiny invented square polygons, calling `computeTractPoints`, `joinTractsToLayer`, and `buildTracts` directly with no network: **required offset-layers test** (`data/pipelines/sunblock/build-join.test.ts`): two invented layers (for example layers 2 and 5) whose polygons are slightly offset from the Tract polygons, each Tract's `pointOnFeature` point still falling inside exactly one layer polygon, with distinct values per polygon, proving every Tract gets its own value (no value lost, none shared between Tracts); a Tract whose point lies in no layer polygon gets `null`; a Tract point on the shared edge of two layer polygons resolves to the earlier one in response order; a MultiPolygon layer feature matches a point in either member; a point inside a hole is not matched; a layer feature with null geometry is skipped; `objectIdAgreement` counts per layer the Tracts whose matched `OBJECTID` equals the Tract `OBJECTID` and does not stop the build when some differ; a null or non-numeric source value (`null`, `"n/a"`, `NaN`) becomes `null`, never `NaN` or 0; `solar_opportunity` is `null` when `canopy_pct` or `sfr_share_pct` is `null`; `missingCounts` counts the nulls per field; `validateNoNaN` still throws on `NaN` and on a null `tract_id` or `Feature.id` but accepts a null in another field.
 - Feature ids (4.7–4.9): `assignFeatureIds` on an invented list in shuffled order yields ids 1..N in ascending numeric order of `tract_id`, including a case where numeric order differs from string order (`"9"`, `"10"`, `"100"` get ids 1, 2, 3); `assignFeatureIds` throws `InvalidObjectIdError` naming the value for `"abc"`, `""`, `"1.5"`, `"07"`, and `"undefined"`; `validateFeatureIds` throws `InvalidFeatureIdError` naming the id for a duplicate, zero, negative, fractional, and non-numeric id; the fixture config declares no `promoteId`.
-- Adapter: `runAdapterContract` conformance (5.6); one example asserting every returned feature carries a finite `priority_score` and exactly one `recommendation_type`/`reason` (5.4/5.5); one example asserting `feature.id` values are unchanged by `fixture()` (5.8), `toTractItem(feature).id === String(feature.id)` with `getItemId` returning it (5.9), and `tractLabel` returns "Tract area {tract_id}" (5.10).
+- Adapter: `runAdapterContract` conformance (5.6); one example asserting every returned feature carries a finite `priority_score` and exactly one `recommendation_type`/`reason` (5.4/5.5); one example asserting `feature.id` values are unchanged by `fixture()` (5.8), `toTractItem(feature).id === String(feature.id)` with `getItemId` returning it (5.9), and `tractLabel` returns "Tract area {tract_id}" (5.10). Null handling: a tract with null fields loads with those fields still `null` (5.12), has a finite `priority_score` from the remaining factors, and a null `canopy_pct` or `solar_opportunity` yields `recommendation_type` "Not enough data"; the scoring model returns `null` for a null income, % people of color, solar, or canopy-gap value (7.4, 7.6).
 - Skeleton generic changes: one example that `setRuntimeValues` calls `setFeatureState` with the integer id and skips a feature with a string or missing id, one that values stored before `mount()` are applied at `mount()` and again after a re-mount, and one that `SidePanel` uses `getItemLabel` when present and `getItemId` otherwise.
-- Recommendation: one worked example per branch (8.1–8.5) including the `canopyGap === 0` boundary; one example checking the reason string's length/newline/content rules (8.7).
-- Shortlist: one CSV golden-string example including the `id` (Feature_Id) and `tract_id` columns, the tract label, and a shortlisted tract's current-weight-vector score/rank, phase label, and attribution row (10.7); one duplicate-add example (10.3).
-- About_Drawer: one example with a manifest missing a field, asserting only that field shows "unavailable" (11.4).
+- Recommendation: one worked example per branch (8.1–8.5) including the `canopyGap === 0` boundary; one example checking the reason string's length/newline/content rules (8.7). Null handling: a tract with null `canopy_pct` or null `solar_opportunity` gets "Not enough data" with a reason naming the missing field (8.9, 8.10); medians are computed without incomplete tracts (a list whose only extreme values belong to incomplete tracts gives the same medians as the list without them); a list with no complete tract gives "Not enough data" for every tract.
+- Shortlist: one CSV golden-string example including the `id` (Feature_Id) and `tract_id` columns, the tract label, and a shortlisted tract's current-weight-vector score/rank, phase label, and attribution row (10.7); one duplicate-add example (10.3). The CSV example includes a tract whose recommendation is "Not enough data" and a null cell, which becomes an empty field (10.8).
+- About_Drawer: one example with a manifest missing a field, asserting only that field shows "unavailable" (11.4). Another example checks that `missingCounts` rows render, and that an absent `missingCounts` gives "unavailable" per count (11.12).
 - `apps/sunblock/src/App.test.ts`: rewritten to assert `App.tsx` renders `AppShell` with the real config (replaces the smoke-screen assertions it currently makes — see Conflicts and gaps item 1).
 - `skeleton/src/boundary.test.ts` (unchanged, reused as-is): already fails the build if any new Skeleton source file contains "canopy", "solar", "tracts", etc., so it doubles as the check for Requirement 13.1's "generic names only."
 
@@ -564,21 +586,21 @@ Property test configuration matches `skeleton-core`'s precedent: `fc.assert(...,
 
 *A property is a characteristic or behavior that should hold true across all valid executions of a system — essentially, a formal statement about what the system should do. Properties serve as the bridge between human-readable specifications and machine-verifiable correctness guarantees.*
 
-### Property 1: Solar opportunity stays between 0 and 100 inclusive (RP-SB1)
+### Property 1: Solar opportunity stays between 0 and 100 inclusive, and is null for null inputs (RP-SB1)
 
-For any `sfrSharePct` in `[0, 100]` and any `canopyFraction` in `[0, 1]`, with `canopyShadeFactor` 0.5, `computeSolarOpportunity` returns a value greater than or equal to 0 and less than or equal to 100.
+For any `sfrSharePct` in `[0, 100]` and any `canopyFraction` in `[0, 1]`, with `canopyShadeFactor` 0.5, `computeSolarOpportunity` returns a value greater than or equal to 0 and less than or equal to 100. For any input pair in which `sfrSharePct` is `null` or `canopyFraction` is `null` (the other being `null` or any in-range value), `computeSolarOpportunity` returns `null`, never `NaN` and never a number.
 
-**Validates: Requirements 3.5**
+**Validates: Requirements 3.5, 3.8**
 
-### Property 2: Solar opportunity is non-increasing in canopy (RP-SB2)
+### Property 2: Solar opportunity is non-increasing in canopy, and is null for null inputs (RP-SB2)
 
-For any two canopy fractions `a <= b` in `[0, 1]` and any fixed `sfrSharePct` in `[0, 100]` (with `canopyShadeFactor` 0.5), `computeSolarOpportunity` evaluated at `b` is less than or equal to `computeSolarOpportunity` evaluated at `a`.
+For any two canopy fractions `a <= b` in `[0, 1]` and any fixed `sfrSharePct` in `[0, 100]` (with `canopyShadeFactor` 0.5), `computeSolarOpportunity` evaluated at `b` is less than or equal to `computeSolarOpportunity` evaluated at `a`. For any `canopyFraction` and any `sfrSharePct` where either input is `null`, the result is `null` for both evaluations, so null propagation does not depend on the other input.
 
-**Validates: Requirements 3.6**
+**Validates: Requirements 3.6, 3.8**
 
-### Property 3: Every tract gets exactly one recommendation (RP-SB3)
+### Property 3: Every complete tract gets exactly one recommendation (RP-SB3)
 
-For any non-empty list of invented tracts, each with a non-negative Canopy_Gap and a finite Solar_Opportunity, `recommendFor` assigns every tract exactly one of the five `RecommendationType` values, and that value is one of `'Protect canopy'`, `'Both'`, `'Plant trees'`, `'Rooftop solar'`, `'Built shade'` determined solely by the tract's own Canopy_Gap/Solar_Opportunity and the citywide medians computed from the same list.
+For any non-empty list of invented Complete_Tracts, each with a non-negative Canopy_Gap and a finite Solar_Opportunity, `recommendFor` assigns every tract exactly one of the five `RecommendationType` values, and that value is one of `'Protect canopy'`, `'Both'`, `'Plant trees'`, `'Rooftop solar'`, `'Built shade'` determined solely by the tract's own Canopy_Gap/Solar_Opportunity and the citywide medians computed from the same list. The property applies to Complete_Tracts only; incomplete tracts receive "Not enough data" under Requirement 8.9, covered by example tests, and are excluded from the medians.
 
 **Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5, 8.6**
 
@@ -596,24 +618,31 @@ For all finite scores below, within, and above a fixed `Breaks` range, and for e
 |---|---|
 | 1. Field discovery and query | Build script: `discoverLayerFields`, `validateFieldMap`, `buildFieldsUrl`/`buildQueryUrl`, main() orchestration order |
 | 2.1 Tract polygons and `tract_id` | `buildTracts` (layer 1 polygon + `String(OBJECTID)`) |
-| 2.2 Point-in-polygon join | `joinByPointInPolygon` (`@turf/point-on-feature`, `@turf/boolean-point-in-polygon`) |
-| 2.3 `sfr_share_pct` and the missing-layer-2 rule | `buildTracts` (read, clamp, default 0), `validateFieldMap` (schema gate), `MISSING_LAYER2_RULE` in `buildManifest` |
-| 2.4 Excluded features | `joinByPointInPolygon` `excludedCount`, `buildTracts` total, Manifest `excludedFeatureCount` |
-| 2.5 `joinObjectIdAgreement` | `joinByPointInPolygon` `objectIdAgreement`, Manifest `joinObjectIdAgreement` |
-| 3. PVWatts and solar formula | `fetchPvwatts` (`kWhPerKw` into the Manifest only), `computeSolarOpportunity` (RP-SB1, RP-SB2) |
-| 4.1–4.6 Outputs, retrieval record, validation | `clampPercent`, `validateNoNaN`, `validateNoDuplicateIds`, `buildManifest`, `main()`'s write step |
+| 2.2, 2.3 Tract_Point and tract -> feature join | `computeTractPoints`, `joinTractsToLayer` (`@turf/point-on-feature`, `@turf/boolean-point-in-polygon`); no feature -> tract path |
+| 2.4, 2.6 No match or null source value gives `null` | `joinTractsToLayer` (null match), `toNullableNumber`, `buildTracts` |
+| 2.5 `sfr_share_pct` source and schema gate | `buildTracts` (read, clamp, null), `validateFieldMap` (schema gate) |
+| 2.7 `missingCounts` | `buildTracts` return value, `buildManifest`, `main()` printout |
+| 2.8 `joinObjectIdAgreement` per layer | `joinTractsToLayer` `objectIdAgreement`, `buildManifest`, `main()` printout |
+| 3. PVWatts and solar formula | `fetchPvwatts` (`kWhPerKw` into the Manifest only), `computeSolarOpportunity` with null propagation (RP-SB1, RP-SB2; 3.8) |
+| 4.1–4.6 Outputs, retrieval record, validation | `clampPercent` (null-safe), `validateNoNaN` (NaN, null ids), `validateNoDuplicateIds`, `buildManifest` (`missingCounts`, per-layer `joinObjectIdAgreement`, `missingValueRule`), `main()`'s write step |
 | 4.7–4.8 Feature ids | `assignFeatureIds`, `validateFeatureIds`, `InvalidFeatureIdError`, `InvalidObjectIdError`, orchestration step 8 |
 | 4.9 No `promoteId` | Skeleton `mount()` adds the source with no `promoteId`; `setRuntimeValues` uses the integer `Feature.id` captured at mount |
 | 5.1–5.7 Sunblock adapter | `createSunblockAdapter` / `sunblock-adapter.ts` |
+| 5.11, 5.12 Nullable types and null pass-through | `TractProperties`, `TractItem` in `tract-item.ts`; adapter leaves nulls unchanged |
 | 5.8 Adapter leaves `feature.id` alone | `fixture()` reads but never assigns `feature.id` |
 | 5.9 Item id | `tract-item.ts` `toTractItem` (`id = String(feature.id)`), `config.getItemId` |
 | 5.10 "Tract area {tract_id}" labels | `tractLabel`, `AppConfig.getItemLabel` (Skeleton), panels, CSV `label` column |
+| 6.5 Null shows as "No data" | Existing Skeleton choropleth expression (numeric-type test falls back to the no-data color) and `scoreToLegendClass`; no Skeleton change |
 | 6. Choropleth layers and legends | `config.ts`'s five `LayerDef`s; the two sanctioned Skeleton palettes (`cividis`, `oranges`) give five distinct palettes |
 | 7. Priority scoring model | `config.ts`'s `ScoringModel`, `canopy-gap.ts` |
-| 8. Recommendation assignment | `recommendation/recommend.ts` (RP-SB3) |
+| 7.4, 7.6 Null factor values excluded from scoring | `scoring-model.ts` extractors return `null`; Skeleton exclude-factor policy |
+| 8. Recommendation assignment | `recommendation/recommend.ts` (RP-SB3 for Complete_Tracts) |
+| 8.9, 8.10 "Not enough data" and the type union | `RecommendationResult`, `reasonForMissing`, `recommendFor` (medians over Complete_Tracts only) |
 | 9. Why-this-tract panel | `RecommendationPanel.tsx` via existing `config.panels` slot |
 | 10. Shortlist and CSV export | `ShortlistPanel.tsx` via existing `config.panels` slot, Skeleton `collection` module as-is |
 | 11. About the data drawer | `AboutDrawer.tsx` via existing `config.panels` slot |
+| 10.8 CSV null handling | `shortlist-csv.ts` (empty field for null/undefined) |
+| 11.12 `missingCounts` in the drawer | `about-facts.ts`, `AboutDrawer.tsx` |
 | 12. App definition and workspace integration | `config.ts`, `App.tsx`, root `package.json` devDependencies `@turf/boolean-point-in-polygon` and `@turf/point-on-feature` (12.6; `@turf/distance` stays in `skeleton/package.json`), replaced `App.test.ts`; Skeleton changes listed below (12.7, 12.9) |
 | 13. Live priority re-coloring | Skeleton `layers/` Runtime_Value_Layer + `scoreToLegendClass` (RP-SB4), `AppShell`'s Throttled_Push_Hook |
 

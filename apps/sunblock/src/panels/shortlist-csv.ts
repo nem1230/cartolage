@@ -21,13 +21,16 @@ export function buildShortlistCsv(
     for (const id of b.itemIds) phaseById.set(id, b.label);
   }
 
+  const cell = (v: string | number | null | undefined): string | number =>
+    v === null || v === undefined || (typeof v === 'number' && !Number.isFinite(v)) ? '' : v;
+
   const columns: CsvColumn<TractItem>[] = [
-    { header: 'tract_id', value: (t) => t.tract_id },
-    { header: 'label', value: (t) => tractLabel(t) },
-    { header: 'priority_score', value: (t) => scored.get(t.id)?.score ?? '' },
-    { header: 'rank', value: (t) => scored.get(t.id)?.rank ?? '' },
-    { header: 'recommendation_type', value: (t) => t.recommendation_type ?? '' },
-    { header: 'phase', value: (t) => phaseById.get(t.id) ?? '' },
+    { header: 'tract_id', value: (t) => cell(t.tract_id) },
+    { header: 'label', value: (t) => cell(tractLabel(t)) },
+    { header: 'priority_score', value: (t) => cell(scored.get(t.id)?.score) },
+    { header: 'rank', value: (t) => cell(scored.get(t.id)?.rank) },
+    { header: 'recommendation_type', value: (t) => cell(t.recommendation_type) },
+    { header: 'phase', value: (t) => cell(phaseById.get(t.id)) },
   ];
 
   return exportCsv(collection, { attributions: [attribution] }, columns);

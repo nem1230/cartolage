@@ -20,7 +20,7 @@ export function RecommendationPanel({ selected }: PanelProps<TractItem>): ReactE
       <h3>Recommendation</h3>
       <p>{tractLabel(tract)}</p>
       <p>
-        <strong>{tract.recommendation_type ?? 'Unavailable'}</strong>
+        <strong>{tract.recommendation_type ?? 'Not enough data'}</strong>
       </p>
       <p>{tract.recommendation_reason ?? ''}</p>
     </section>

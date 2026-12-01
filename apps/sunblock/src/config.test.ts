@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { validateConfig } from '@cartolage/skeleton';
 import { config, PRIORITY_RANGE } from './config';
 import { toTractItem } from './adapters/tract-item';
+import type { TractProperties } from './adapters/tract-item';
 
 const byId = (id: string) => {
   const layer = config.layers.find((l) => l.id === id);
@@ -76,5 +77,27 @@ describe('sunblock config', () => {
     expect(JSON.stringify(config)).not.toContain('promoteId');
     expect(Object.keys(config)).not.toContain('promoteId');
     for (const l of config.layers) expect(Object.keys(l)).not.toContain('promoteId');
+  });
+
+  it('needs no null-specific LayerDef field on the priority or choropleth layers', () => {
+    for (const l of config.layers) {
+      for (const k of Object.keys(l)) {
+        expect(/null|missing|nodata|no-data/i.test(k)).toBe(false);
+      }
+    }
+    expect(Object.keys(byId('priority-score').legend)).toEqual(['title']);
+  });
+
+  it("accepts 'Not enough data' as a recommendation_type at the type level", () => {
+    const props = {
+      tract_id: '1',
+      canopy_pct: null,
+      income_per_capita: null,
+      bipoc_pct: null,
+      sfr_share_pct: null,
+      solar_opportunity: null,
+      recommendation_type: 'Not enough data',
+    } satisfies TractProperties;
+    expect(props.recommendation_type).toBe('Not enough data');
   });
 });

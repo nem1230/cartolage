@@ -12,7 +12,8 @@ const {
   discoverLayerFields,
   validateFieldMap,
   queryLayerFeatures,
-  joinByPointInPolygon,
+  computeTractPoints,
+  joinTractsToLayer,
   formatFieldListing,
   MissingFieldError,
   ExceededTransferLimitError,
@@ -171,75 +172,83 @@ describe('queryLayerFeatures', () => {
   });
 });
 
-describe('joinByPointInPolygon', () => {
+describe('computeTractPoints and joinTractsToLayer', () => {
   const A = polyFeature(1, [square(0, 0, 10, 10)]);
   const B = polyFeature(2, [square(10, 0, 20, 10)]);
+  const tracts = [A, B];
 
-  it('matches a feature whose representative point is inside a layer 1 polygon', () => {
-    const joined = polyFeature(1, [square(2, 2, 4, 4)]);
-    const r = joinByPointInPolygon([A, B], [joined]);
-    expect(r.byTractIndex.get(0)).toBe(joined);
-    expect(r.excludedCount).toBe(0);
+  it('computes one [lng, lat] point per Tract, aligned and inside its polygon', () => {
+    const points = computeTractPoints(tracts);
+    expect(points).toHaveLength(2);
+    const [a, b] = points.map((p: { geometry: { coordinates: number[] } }) => p.geometry.coordinates);
+    expect(a[0]).toBeGreaterThanOrEqual(0);
+    expect(a[0]).toBeLessThanOrEqual(10);
+    expect(b[0]).toBeGreaterThanOrEqual(10);
+    expect(b[0]).toBeLessThanOrEqual(20);
   });
 
-  it('matches both Polygon and MultiPolygon layer 1 features (either member)', () => {
+  it('matches each Tract to the layer polygon containing its point, in Tract order', () => {
+    const la = polyFeature(1, [square(-1, -1, 10.5, 11)]);
+    const lb = polyFeature(2, [square(10.5, -1, 21, 11)]);
+    const r = joinTractsToLayer(tracts, computeTractPoints(tracts), [lb, la]);
+    expect(r.matches[0]).toBe(la);
+    expect(r.matches[1]).toBe(lb);
+    expect(r.objectIdAgreement).toBe(2);
+  });
+
+  it('matches both Polygon and MultiPolygon layer features (either member)', () => {
     const multi = {
       type: 'Feature',
       properties: { OBJECTID: 7 },
-      geometry: {
-        type: 'MultiPolygon',
-        coordinates: [[square(0, 0, 10, 10)], [square(30, 0, 40, 10)]],
-      },
+      geometry: { type: 'MultiPolygon', coordinates: [[square(0, 0, 10, 10)], [square(30, 0, 40, 10)]] },
     };
-    const inFirstMember = pointFeature(7, 5, 5);
-    const inSecondMember = pointFeature(8, 35, 5);
+    const tractFirst = polyFeature(1, [square(1, 1, 9, 9)]);
+    const tractSecond = polyFeature(2, [square(31, 1, 39, 9)]);
     const poly = polyFeature(3, [square(50, 0, 60, 10)]);
-    const inPoly = pointFeature(9, 55, 5);
-    const r = joinByPointInPolygon([multi, poly], [inFirstMember, inSecondMember, inPoly]);
-    // Both multi members map to index 0; the first in response order is kept.
-    expect(r.byTractIndex.get(0)).toBe(inFirstMember);
-    expect(r.byTractIndex.get(1)).toBe(inPoly);
-    expect(r.excludedCount).toBe(0);
-
-    const second = joinByPointInPolygon([multi], [inSecondMember]);
-    expect(second.byTractIndex.get(0)).toBe(inSecondMember);
+    const tractPoly = polyFeature(3, [square(51, 1, 59, 9)]);
+    const t = [tractFirst, tractSecond, tractPoly];
+    const r = joinTractsToLayer(t, computeTractPoints(t), [multi, poly]);
+    expect(r.matches[0]).toBe(multi);
+    expect(r.matches[1]).toBe(multi);
+    expect(r.matches[2]).toBe(poly);
   });
 
-  it('resolves a point on a shared edge to the earlier layer 1 polygon', () => {
-    const onEdge = pointFeature(1, 10, 5);
-    expect(joinByPointInPolygon([A, B], [onEdge]).byTractIndex.get(0)).toBe(onEdge);
-    expect(joinByPointInPolygon([B, A], [onEdge]).byTractIndex.get(0)).toBe(onEdge);
-    expect(joinByPointInPolygon([B, A], [onEdge]).byTractIndex.has(1)).toBe(false);
+  it('keeps the first containing feature in response order', () => {
+    const first = polyFeature(10, [square(-5, -5, 15, 15)]);
+    const second = polyFeature(11, [square(-1, -1, 11, 11)]);
+    const r = joinTractsToLayer([A], computeTractPoints([A]), [first, second]);
+    expect(r.matches[0]).toBe(first);
+    expect(joinTractsToLayer([A], computeTractPoints([A]), [second, first]).matches[0]).toBe(second);
   });
 
-  it('does not match a point inside a hole', () => {
+  it('does not match a Tract point inside a layer polygon hole', () => {
     const donut = polyFeature(5, [square(0, 0, 30, 30), square(10, 10, 20, 20)]);
-    const inHole = pointFeature(5, 15, 15);
-    const r = joinByPointInPolygon([donut], [inHole]);
-    expect(r.byTractIndex.size).toBe(0);
-    expect(r.excludedCount).toBe(1);
+    const inHole = polyFeature(5, [square(14, 14, 16, 16)]);
+    const r = joinTractsToLayer([inHole], computeTractPoints([inHole]), [donut]);
+    expect(r.matches).toEqual([null]);
+    expect(r.objectIdAgreement).toBe(0);
   });
 
-  it('counts a feature outside every polygon once in excludedCount', () => {
-    const r = joinByPointInPolygon([A, B], [pointFeature(9, 100, 50)]);
-    expect(r.byTractIndex.size).toBe(0);
-    expect(r.excludedCount).toBe(1);
+  it('gives null for a Tract outside every layer polygon', () => {
+    const far = polyFeature(9, [square(100, 50, 101, 51)]);
+    const r = joinTractsToLayer([far], computeTractPoints([far]), [A, B]);
+    expect(r.matches).toEqual([null]);
   });
 
-  it('counts a null-geometry feature as unmatched', () => {
+  it('skips null-geometry layer features', () => {
     const nullGeom = { type: 'Feature', properties: { OBJECTID: 1 }, geometry: null };
-    const good = pointFeature(2, 15, 5);
-    const r = joinByPointInPolygon([A, B], [nullGeom, good]);
-    expect(r.excludedCount).toBe(1);
-    expect(r.byTractIndex.get(1)).toBe(good);
+    const good = polyFeature(2, [square(0, 0, 20, 10)]);
+    const r = joinTractsToLayer(tracts, computeTractPoints(tracts), [nullGeom, good]);
+    expect(r.matches[0]).toBe(good);
+    expect(r.matches[1]).toBe(good);
   });
 
   it('counts objectIdAgreement only for equal OBJECTIDs and keeps joining when some differ', () => {
-    const agrees = pointFeature(1, 5, 5); // matches A (OBJECTID 1)
-    const differs = pointFeature(99, 15, 5); // matches B (OBJECTID 2)
-    const r = joinByPointInPolygon([A, B], [agrees, differs]);
-    expect(r.byTractIndex.size).toBe(2);
+    const agrees = polyFeature(1, [square(-1, -1, 10.5, 11)]);
+    const differs = polyFeature(99, [square(10.5, -1, 21, 11)]);
+    const r = joinTractsToLayer(tracts, computeTractPoints(tracts), [agrees, differs]);
+    expect(r.matches[0]).toBe(agrees);
+    expect(r.matches[1]).toBe(differs);
     expect(r.objectIdAgreement).toBe(1);
-    expect(r.excludedCount).toBe(0);
   });
 });

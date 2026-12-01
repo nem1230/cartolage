@@ -35,8 +35,8 @@ export function createSunblockAdapter(model: ScoringModel<TractItem>): DataAdapt
       const recs = recommendFor(
         items.map((t) => ({
           id: t.id,
-          canopyGap: canopyGapOf(t.canopy_pct),
-          solarOpportunity: t.solar_opportunity,
+          canopyGap: t.canopy_pct == null ? null : canopyGapOf(t.canopy_pct),
+          solarOpportunity: t.solar_opportunity ?? null,
         })),
       );
 
