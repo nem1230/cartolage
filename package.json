@@ -1,0 +1,19 @@
+{
+  "name": "cartolage",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:sunblock": "pnpm --filter sunblock dev",
+    "dev:detours": "pnpm --filter detours dev",
+    "test": "vitest run",
+    "typecheck": "pnpm -r exec tsc --noEmit"
+  },
+  "devDependencies": {
+    "@turf/boolean-point-in-polygon": "^7.4.0",
+    "@turf/point-on-feature": "^7.4.0",
+    "fast-check": "^4.10.2",
+    "prettier": "^3.9.10",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.0"
+  }
+}

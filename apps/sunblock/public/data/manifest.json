@@ -1,0 +1,49 @@
+{
+  "sources": {
+    "layer1": {
+      "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/1",
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
+    },
+    "layer2": {
+      "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/2",
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
+    },
+    "layer4": {
+      "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/4",
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
+    },
+    "layer5": {
+      "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/5",
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
+    },
+    "pvwatts": {
+      "url": "https://developer.nlr.gov/api/pvwatts/v8.json",
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
+    }
+  },
+  "assumptions": {
+    "canopyShadeFactor": 0.5,
+    "targetCanopyPercentage": {
+      "value": 25,
+      "source": "Phoenix Tree and Shade Master Plan citywide canopy goal (assumed target, not a per-tract measurement)"
+    },
+    "kWhPerKw": {
+      "value": 1755.119603969382,
+      "unit": "kWh/kW/year"
+    }
+  },
+  "tractCount": 378,
+  "joinObjectIdAgreement": {
+    "layer2": 376,
+    "layer4": 181,
+    "layer5": 181
+  },
+  "missingCounts": {
+    "canopy_pct": 0,
+    "income_per_capita": 3,
+    "bipoc_pct": 2,
+    "sfr_share_pct": 0,
+    "solar_opportunity": 0
+  },
+  "missingValueRule": "A Tract with no containing feature in a layer, or with a null or non-numeric source value, carries null for that field."
+}
