@@ -28,6 +28,8 @@ export interface AppConfig<F> {
   demoBannerText: string;
   theme?: DeepPartial<DesignTokens>;
   panels?: Record<string, ComponentType<PanelProps<F>>>;
+  /** Generic control rendered in the side panel with the current runtime area. */
+  controls?: ComponentType<{ area: AreaQuery; setArea: (next: AreaQuery) => void }>;
 }
 
 export class ConfigError extends Error {

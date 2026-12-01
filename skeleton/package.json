@@ -9,6 +9,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@turf/circle": "^7.4.0",
     "@turf/distance": "^7.2.0",
     "maplibre-gl": "^5.0.0",
     "zustand": "^5.0.0"

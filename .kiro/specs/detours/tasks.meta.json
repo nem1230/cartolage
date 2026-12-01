@@ -1,0 +1,1115 @@
+{
+  "pbtResults": {
+    "4.2 Write property test RP-D4: the Bayesian average lies between the prior mean and the raw rating (required)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158396431
+    },
+    "3.4 Write the seeded-generator property test": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158412850
+    },
+    "2.5 Write the `areaOutline` property test": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158611221
+    },
+    "4.6 Write the recency monotonicity property test": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158585334
+    },
+    "9.2 Write property test RP-D3: scheduled stops never overlap (required)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158599813
+    },
+    "8.2 Write property test RP-D1: every suggested place is within the radius (required)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158723919
+    },
+    "9.4 Write property test RP-D2: itinerary operations never lose or duplicate a place (required)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158730298
+    },
+    "6.3 Write property test RP-D5: the call budget and concurrency cap hold (required)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796158948252
+    },
+    "9.10 Write the export round-trip property test": {
+      "status": "passed",
+      "lastRunTimestamp": 1796159299571
+    }
+  },
+  "executionHistory": {
+    "1.1 Add the dependencies": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003120
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158019184
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158070650
+      }
+    ],
+    "1.2 Make the Detours typecheck cover the app and the function": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003288
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158077441
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158122305
+      }
+    ],
+    "1.3 Add `apps/detours/netlify.toml`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003469
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158019370
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158071137
+      }
+    ],
+    "1.4 Add the `noindex` meta tag and update `.env.example`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003624
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158019803
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158071687
+      }
+    ],
+    "2.1 Add the runtime-area state and the `controls` slot type": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003786
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158022787
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158073318
+      }
+    ],
+    "2.2 Reload on area change, keep the previous results, and render the controls": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158003947
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158125310
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158193556
+      }
+    ],
+    "2.3 Add `areaOutline` and draw it on the map": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004111
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158258317
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158337253
+      }
+    ],
+    "2.4 Write tests for the runtime area and the load-state helpers": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004266
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158343046
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158431463
+      }
+    ],
+    "2.5 Write the `areaOutline` property test": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004470
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158438565
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158671807
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159527929
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159903862
+      }
+    ],
+    "2.6 Verify the Skeleton boundary and record the diff": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004591
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158917912
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158970934
+      }
+    ],
+    "3.1 Update `data/SOURCES.md`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004723
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158020253
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158072510
+      }
+    ],
+    "3.2 Write `data/pipelines/detours/build.mjs`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158004885
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158126043
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158195546
+      }
+    ],
+    "3.3 Write example tests for the build script": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005038
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158258460
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158335720
+      }
+    ],
+    "3.4 Write the seeded-generator property test": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005191
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158343180
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158432474
+      }
+    ],
+    "4.1 Implement `apps/detours/src/bayesian.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005360
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158126848
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158194850
+      }
+    ],
+    "4.2 Write property test RP-D4: the Bayesian average lies between the prior mean and the raw rating (required)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005525
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158343905
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158430746
+      }
+    ],
+    "4.3 Implement `apps/detours/src/adapters/place-item.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005694
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158199714
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158253784
+      }
+    ],
+    "4.4 Implement `apps/detours/src/scoring-model.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158005871
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158258846
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158336036
+      }
+    ],
+    "4.5 Write example tests for the item and scoring model": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006085
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158438718
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158547594
+      }
+    ],
+    "4.6 Write the recency monotonicity property test": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006237
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158555251
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158672516
+      }
+    ],
+    "5.1 Write `apps/detours/netlify/functions/tripadvisor-constants.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006375
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158127649
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158193991
+      }
+    ],
+    "5.2 Write `apps/detours/netlify/functions/tripadvisor.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006495
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158259930
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158335473
+      }
+    ],
+    "5.3 Write `apps/detours/netlify/functions/call-budget.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006638
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158128109
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158193269
+      }
+    ],
+    "5.4 Write example tests for the Terra modules": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006780
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158439345
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158548645
+      }
+    ],
+    "5.5 Write example tests for `runBudgeted`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158006931
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158344523
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158433272
+      }
+    ],
+    "6.1 Write `apps/detours/netlify/functions/places-core.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007084
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158440291
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158546797
+      }
+    ],
+    "6.2 Write the handler `apps/detours/netlify/functions/places.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007231
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158679434
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158774748
+      }
+    ],
+    "6.3 Write property test RP-D5: the call budget and concurrency cap hold (required)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007371
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158679847
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158774891
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158918089
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158971339
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159530945
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159904878
+      }
+    ],
+    "6.4 Write example tests for the places core flow": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007547
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158778998
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158912638
+      }
+    ],
+    "6.5 Write handler tests and static policy checks": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007733
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158978088
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159263372
+      }
+    ],
+    "7. Checkpoint and STOP (b): live Terra verification": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158007901
+      }
+    ],
+    "8.1 Implement `apps/detours/src/adapters/detours-adapter.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008101
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158556086
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158673345
+      }
+    ],
+    "8.2 Write property test RP-D1: every suggested place is within the radius (required)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008236
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158680507
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158775331
+      }
+    ],
+    "8.3 Write example tests for the adapter": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008492
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158779915
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158912132
+      }
+    ],
+    "9.1 Implement `apps/detours/src/scheduler/schedule.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008631
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158260500
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158337973
+      }
+    ],
+    "9.2 Write property test RP-D3: scheduled stops never overlap (required)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008783
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158557002
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158674073
+      }
+    ],
+    "9.3 Implement `apps/detours/src/scheduler/itinerary-state.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158008952
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158441080
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158546960
+      }
+    ],
+    "9.4 Write property test RP-D2: itinerary operations never lose or duplicate a place (required)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158009130
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158681325
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158771826
+      }
+    ],
+    "9.5 Implement `apps/detours/src/scheduler/auto-plan.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158009294
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158557675
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158675180
+      }
+    ],
+    "9.6 Implement `apps/detours/src/scheduler/export.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158009462
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158681994
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158775470
+      }
+    ],
+    "9.7 Write example tests for the schedule and auto-plan": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158009628
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158780760
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158911860
+      }
+    ],
+    "9.8 Write tests for the itinerary state operations": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158009792
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158781408
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158911594
+      }
+    ],
+    "9.9 Write example tests for export": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010003
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158978775
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159260528
+      }
+    ],
+    "9.10 Write the export round-trip property test": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010181
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159269548
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159315097
+      }
+    ],
+    "10.1 Implement `apps/detours/src/panels/RadiusControl.tsx` (radius slider only)": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010321
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158782310
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158912970
+      }
+    ],
+    "10.2 Implement `PlacePanel.tsx` and `LiveAttribution.tsx` in `apps/detours/src/panels/`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010452
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158979939
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159262681
+      }
+    ],
+    "10.3 Implement `apps/detours/src/panels/ItineraryRow.tsx`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010582
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158980633
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159259511
+      }
+    ],
+    "10.4 Implement `apps/detours/src/panels/ItineraryPanel.tsx`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010735
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159318590
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159422835
+      }
+    ],
+    "10.5 Write tests for the panels and radius control": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158010911
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159425951
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159527276
+      }
+    ],
+    "10.6 Implement `apps/detours/src/panels/CategoryKey.tsx`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011075
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158981476
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159261639
+      }
+    ],
+    "10.7 Implement `apps/detours/src/panels/DetoursControls.tsx`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011244
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159319200
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159422004
+      }
+    ],
+    "10.8 Write example tests for `CategoryKey` and `DetoursControls`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011402
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159427030
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159527044
+      }
+    ],
+    "11.1 Write `apps/detours/src/config.ts`": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011555
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159427709
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159527772
+      }
+    ],
+    "11.2 Render the app and delete the smoke screen": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011706
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159905680
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160065981
+      }
+    ],
+    "11.3 Write config, app, and policy tests": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158011870
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160069175
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160134962
+      }
+    ],
+    "12.1 Add visible focus and theme-safe styles": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158012064
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160138120
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160209497
+      }
+    ],
+    "13.1 Run the full verification and print the report": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158012199
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160213253
+      },
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160279626
+      }
+    ],
+    "1. Workspace dependencies and project configuration": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158122537
+      }
+    ],
+    "3. Demo data build script and sources": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158432602
+      }
+    ],
+    "5. Terra constants, parsers, and the generic call budget": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158548862
+      }
+    ],
+    "4. Bayesian rating, place item, and scoring model": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158672647
+      }
+    ],
+    "8. Detours adapter with automatic fallback": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158912272
+      }
+    ],
+    "2. Skeleton extension points: runtime area and area outline": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796158971104
+      }
+    ],
+    "6. Places function: core, handler, and the call-budget property": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159263508
+      }
+    ],
+    "9. Scheduler, itinerary state, auto-plan, and export": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159315259
+      }
+    ],
+    "10. Radius control and panels": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796159527535
+      }
+    ],
+    "11. App wiring and removal of the Vite smoke screen": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160135143
+      }
+    ],
+    "12. Polish and STOP (c): keyboard and contrast checks": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160209689
+      }
+    ],
+    "13. Final checkpoint and report": [
+      {
+        "executionId": "8dd4ab6e-4f33-4a54-ab73-9fe6e5321f2f",
+        "chatSessionId": "sess_0fab605d-2b51-4f83-8831-de14f1072d70",
+        "timestamp": 1796160280048
+      }
+    ]
+  }
+}

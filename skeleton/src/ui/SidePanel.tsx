@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { DataMode } from '../adapters/index';
+import type { AreaQuery } from '../area/index';
 import { resolveItemLabel } from '../config/item-label';
 import type { AppConfig } from '../config/types';
 import { resolveActiveLayerId } from '../layers/active-layer';
@@ -18,9 +19,19 @@ export interface SidePanelProps<F> {
   /** Ranked items, best first. */
   items: ScoredItem<F>[];
   dataMode: DataMode;
+  /** Area shown to the optional `config.controls` component. */
+  area: AreaQuery;
+  setArea: (next: AreaQuery) => void;
 }
 
-export function SidePanel<F>({ config, items, dataMode }: SidePanelProps<F>): ReactElement {
+export function SidePanel<F>({
+  config,
+  items,
+  dataMode,
+  area,
+  setArea,
+}: SidePanelProps<F>): ReactElement {
+  const Controls = config.controls;
   const weights = useShellStore((s) => s.weights);
   const zeroWeights = useShellStore((s) => s.zeroWeights);
   const selectedId = useShellStore((s) => s.selectedId);
@@ -50,6 +61,7 @@ export function SidePanel<F>({ config, items, dataMode }: SidePanelProps<F>): Re
         <ThemeToggle theme={theme} onChange={setTheme} />
       </header>
       <DataModeBanner dataMode={dataMode} demoBannerText={config.demoBannerText} />
+      {Controls !== undefined ? <Controls area={area} setArea={setArea} /> : null}
       <LayerPicker layers={layerOptions} activeId={activeId} onChange={setActiveLayer} />
       <WeightSliders
         factors={factors}

@@ -1,0 +1,257 @@
+// Pure core of the places function: parsing, filtering, selection, and the two phases,
+// all over an injected fetchImpl. The only import from src/ is the shared Bayesian formula.
+import distance from '@turf/distance'
+import { bayesianRating, categoryPriorMean } from '../../src/bayesian'
+import {
+  createCallBudget,
+  runBudgeted,
+  type BudgetedTask,
+  type Deadline,
+  type Failed,
+  type Skipped,
+} from './call-budget'
+import {
+  buildNearbyUrl,
+  buildReviewsUrl,
+  buildUpstreamHeaders,
+  parseNearbyResponse,
+  parseReviewDates,
+  type Category,
+  type NearbyPlace,
+  type UpstreamOutcome,
+} from './tripadvisor'
+import {
+  NEARBY_CATEGORY_ATTRACTIONS,
+  NEARBY_CATEGORY_RESTAURANTS,
+} from './tripadvisor-constants'
+
+export interface RequestParams {
+  lat: number
+  lng: number
+  radiusMi: number
+}
+
+/** A NearbyPlace after keepPlaces: in radius, deduped. */
+export type Place = NearbyPlace
+
+export type PlacesStatus =
+  | 'ok'
+  | 'rate-limited'
+  | 'upstream-auth'
+  | 'all-nearby-failed'
+  | 'deadline-exceeded'
+
+export interface PlacesResult {
+  status: PlacesStatus
+  /** Present only when status is 'ok'. */
+  collection?: GeoJSON.FeatureCollection
+  upstreamCalls: number
+  /** True only for status 'ok' with the deadline reached or budget-skipped reviews. */
+  partial: boolean
+}
+
+export interface PlacesDeps {
+  fetchImpl: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{
+    ok: boolean
+    status: number
+    json(): Promise<unknown>
+  }>
+  env: { TRIPADVISOR_API_KEY?: string; TRIPADVISOR_REFERER?: string }
+  deadline: Deadline
+  maxCalls?: number
+}
+
+const CONCURRENCY = 2
+const TIMEOUT_MS = 8000
+const MAX_REVIEW_CANDIDATES = 10
+const BAYESIAN_CONFIDENCE = 20
+
+export function validateParams(
+  query: Record<string, unknown>,
+): RequestParams | { error: string } {
+  const read = (name: string, min: number, max: number): number | { error: string } => {
+    const raw = query[name]
+    const n =
+      typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
+    if (!Number.isFinite(n) || n < min || n > max) {
+      return { error: `Invalid parameter "${name}": expected a number in [${min}, ${max}]` }
+    }
+    return n
+  }
+  const lat = read('lat', -90, 90)
+  if (typeof lat !== 'number') return lat
+  const lng = read('lng', -180, 180)
+  if (typeof lng !== 'number') return lng
+  const radiusMi = read('radiusMi', 5, 60)
+  if (typeof radiusMi !== 'number') return radiusMi
+  return { lat, lng, radiusMi }
+}
+
+export function keepPlaces(
+  restaurants: NearbyPlace[],
+  attractions: NearbyPlace[],
+  center: { lat: number; lng: number },
+  radiusMi: number,
+): Place[] {
+  const seen = new Set<string>()
+  const kept: Place[] = []
+  const consume = (list: NearbyPlace[], category: Category): void => {
+    for (const p of list) {
+      const d = distance([center.lng, center.lat], p.lngLat, { units: 'miles' })
+      if (d > radiusMi) continue
+      if (seen.has(p.locationId)) continue
+      seen.add(p.locationId)
+      kept.push({ ...p, category })
+    }
+  }
+  consume(restaurants, 'food')
+  consume(attractions, 'attractions')
+  return kept
+}
+
+export function selectReviewCandidates(places: readonly Place[], max = MAX_REVIEW_CANDIDATES): Place[] {
+  const priors: Record<Category, number> = {
+    food: categoryPriorMean(places, 'food'),
+    attractions: categoryPriorMean(places, 'attractions'),
+  }
+  const scored = places.map((p) => ({
+    p,
+    score: bayesianRating(p.rating, p.numReviews, priors[p.category], BAYESIAN_CONFIDENCE),
+  }))
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    return a.p.locationId < b.p.locationId ? -1 : a.p.locationId > b.p.locationId ? 1 : 0
+  })
+  return scored.slice(0, max).map((s) => s.p)
+}
+
+export function assembleResponse(
+  places: readonly Place[],
+  reviewDatesById: ReadonlyMap<string, string[] | null> | Record<string, string[] | null>,
+): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  const lookup = (id: string): string[] | null => {
+    const v =
+      reviewDatesById instanceof Map
+        ? reviewDatesById.get(id)
+        : Object.prototype.hasOwnProperty.call(reviewDatesById, id)
+          ? (reviewDatesById as Record<string, string[] | null>)[id]
+          : undefined
+    return v ?? null
+  }
+  return {
+    type: 'FeatureCollection',
+    features: places.map((p, i) => {
+      const properties: Record<string, unknown> = {
+        location_id: p.locationId,
+        name: p.name,
+        category: p.category,
+        rating: p.rating,
+        num_reviews: p.numReviews,
+        review_dates: lookup(p.locationId),
+        demo_data: false,
+      }
+      if (p.webUrl !== undefined) properties.web_url = p.webUrl
+      if (p.ratingImageUrl !== undefined) properties.rating_image_url = p.ratingImageUrl
+      return {
+        type: 'Feature',
+        id: i + 1,
+        geometry: { type: 'Point', coordinates: [p.lngLat[0], p.lngLat[1]] },
+        properties,
+      }
+    }),
+  }
+}
+
+type TaskResult = UpstreamOutcome | Failed | Skipped
+
+function isOutcome(r: TaskResult): r is UpstreamOutcome {
+  return 'kind' in r
+}
+
+function isOk(r: TaskResult): r is { kind: 'ok'; body: unknown } {
+  return isOutcome(r) && r.kind === 'ok'
+}
+
+function shouldStop(r: UpstreamOutcome | Failed): boolean {
+  return (
+    'kind' in r &&
+    r.kind === 'http-error' &&
+    (r.status === 429 || r.status === 401 || r.status === 403)
+  )
+}
+
+export async function runPlacesRequest(
+  params: RequestParams,
+  deps: PlacesDeps,
+): Promise<PlacesResult> {
+  const { fetchImpl, env, deadline, maxCalls = 20 } = deps
+  const budget = createCallBudget(maxCalls)
+  const headers = buildUpstreamHeaders(env)
+
+  const makeTask = (url: string): BudgetedTask<UpstreamOutcome> => ({
+    async run(signal) {
+      const res = await fetchImpl(url, { headers, signal })
+      if (!res.ok) return { kind: 'http-error', status: res.status }
+      return { kind: 'ok', body: await res.json() }
+    },
+  })
+  const runOpts = { concurrency: CONCURRENCY, timeoutMs: TIMEOUT_MS, budget, deadline, shouldStop }
+
+  const stopStatus = (stopResult: UpstreamOutcome | Failed | null): PlacesStatus =>
+    stopResult !== null && 'kind' in stopResult && stopResult.kind === 'http-error' && stopResult.status === 429
+      ? 'rate-limited'
+      : 'upstream-auth'
+  const fail = (status: PlacesStatus): PlacesResult => ({
+    status,
+    upstreamCalls: budget.used,
+    partial: false,
+  })
+
+  // Phase 1: two Nearby calls.
+  const phase1 = await runBudgeted<UpstreamOutcome>(
+    [
+      makeTask(buildNearbyUrl(params, NEARBY_CATEGORY_RESTAURANTS)),
+      makeTask(buildNearbyUrl(params, NEARBY_CATEGORY_ATTRACTIONS)),
+    ],
+    runOpts,
+  )
+  if (phase1.stoppedBy === 'shouldStop') return fail(stopStatus(phase1.stopResult))
+
+  const [rRes, aRes] = phase1.results as [TaskResult, TaskResult]
+  const restaurants = isOk(rRes) ? parseNearbyResponse(rRes.body, 'food') : []
+  const attractions = isOk(aRes) ? parseNearbyResponse(aRes.body, 'attractions') : []
+  if (!isOk(rRes) && !isOk(aRes)) {
+    return fail(phase1.stoppedBy === 'deadline' ? 'deadline-exceeded' : 'all-nearby-failed')
+  }
+
+  const kept = keepPlaces(restaurants, attractions, params, params.radiusMi)
+  let deadlineReached = phase1.stoppedBy === 'deadline'
+  let budgetSkipped = false
+  const reviewDatesById = new Map<string, string[] | null>()
+
+  // Phase 2: reviews for the top candidates, unless the deadline already fired.
+  if (!deadlineReached) {
+    const candidates = selectReviewCandidates(kept)
+    const phase2 = await runBudgeted<UpstreamOutcome>(
+      candidates.map((p) => makeTask(buildReviewsUrl(p.locationId))),
+      runOpts,
+    )
+    if (phase2.stoppedBy === 'shouldStop') return fail(stopStatus(phase2.stopResult))
+    if (phase2.stoppedBy === 'deadline') deadlineReached = true
+    phase2.results.forEach((r, i) => {
+      const id = (candidates[i] as Place).locationId
+      if (isOk(r)) reviewDatesById.set(id, parseReviewDates(r.body))
+      else {
+        reviewDatesById.set(id, null)
+        if ('skipped' in r && r.cause === 'budget') budgetSkipped = true
+      }
+    })
+  }
+
+  return {
+    status: 'ok',
+    collection: assembleResponse(kept, reviewDatesById),
+    upstreamCalls: budget.used,
+    partial: deadlineReached || budgetSkipped,
+  }
+}

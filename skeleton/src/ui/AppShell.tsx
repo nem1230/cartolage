@@ -1,7 +1,7 @@
 import './shell.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
-import type { Map as MapLibreMap } from 'maplibre-gl';
+import type { GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl';
 import { createAdapterRegistry } from '../adapters/index';
 import type { DataMode, LoadResult } from '../adapters/index';
 import type { AppConfig } from '../config/types';
@@ -9,6 +9,9 @@ import { applyActiveLayer, createLayerRegistry, resolveActiveLayerId } from '../
 import { MapShell } from '../map/index';
 import { defaultWeights, scoreItems, ZeroWeightsError } from '../scoring/index';
 import type { ScoredItem } from '../scoring/index';
+import { areaOutline } from '../area/index';
+import type { AreaQuery } from '../area/index';
+import { controlsArea, visibleResults } from './load-state';
 import { pushRuntimeValues } from './runtime-push';
 import type { RuntimePushThrottles } from './runtime-push';
 import { SidePanel } from './SidePanel';
@@ -28,6 +31,7 @@ type LoadState =
   | { status: 'ready'; results: Results };
 
 const DEFAULT_ZOOM = 10;
+const OUTLINE_ID = 'cl-area-outline';
 
 function messageOf(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
@@ -44,6 +48,11 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
   const select = useShellStore((s) => s.select);
   const hover = useShellStore((s) => s.hover);
   const activeLayerId = useShellStore((s) => s.activeLayerId);
+  const storedArea = useShellStore((s) => s.area);
+  const setArea = useShellStore((s) => s.setArea);
+  const area: AreaQuery = storedArea ?? config.initialArea;
+  const lastReady = useRef<Results | null>(null);
+  const lastLoadedArea = useRef<AreaQuery | null>(null);
 
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
@@ -75,7 +84,7 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
     setLoad({ status: 'loading' });
     void Promise.allSettled(
       config.adapters.map((a) =>
-        adapterRegistry.load(a.id, config.initialArea, { signal: controller.signal }),
+        adapterRegistry.load(a.id, area, { signal: controller.signal }),
       ),
     ).then((settled) => {
       if (controller.signal.aborted) return;
@@ -86,12 +95,16 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
         else errors.push(`${config.adapters[i]?.label ?? 'Data source'}: ${messageOf(s.reason)}`);
       });
       if (errors.length > 0) setLoad({ status: 'error', message: errors.join(' ') });
-      else setLoad({ status: 'ready', results });
+      else {
+        lastReady.current = results;
+        lastLoadedArea.current = area;
+        setLoad({ status: 'ready', results });
+      }
     });
     return () => controller.abort();
-  }, [adapterRegistry, config.adapters, config.initialArea, attempt]);
+  }, [adapterRegistry, config.adapters, area, attempt]);
 
-  const results: Results = useMemo(() => (load.status === 'ready' ? load.results : []), [load]);
+  const results: Results = useMemo(() => visibleResults(load, lastReady.current), [load]);
 
   const items = useMemo(() => {
     const out: F[] = [];
@@ -158,6 +171,41 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
     };
   }, []);
 
+  // Draw the area outline (radius areas only). Re-added after every style load.
+  const accentColor = tokens.color.accent;
+  useEffect(() => {
+    if (map === null) return;
+    const draw = (): void => {
+      const outline = areaOutline(area);
+      const data: GeoJSON.FeatureCollection = {
+        type: 'FeatureCollection',
+        features: outline === null ? [] : [outline],
+      };
+      const source = map.getSource(OUTLINE_ID);
+      if (source === undefined) {
+        map.addSource(OUTLINE_ID, { type: 'geojson', data });
+      } else if ('setData' in source) {
+        (source as GeoJSONSource).setData(data);
+      }
+      if (map.getLayer(OUTLINE_ID) === undefined) {
+        map.addLayer({
+          id: OUTLINE_ID,
+          type: 'line',
+          source: OUTLINE_ID,
+          paint: { 'line-color': accentColor, 'line-width': 2 },
+        });
+      } else {
+        map.setPaintProperty(OUTLINE_ID, 'line-color', accentColor);
+      }
+    };
+    const onStyle = (): void => draw();
+    map.on('style.load', onStyle);
+    if (map.isStyleLoaded()) draw();
+    return () => {
+      map.off('style.load', onStyle);
+    };
+  }, [map, area, accentColor]);
+
   const handleSelect = useCallback((id: string | number) => select(String(id)), [select]);
   const handleHover = useCallback(
     (id: string | number | null) => hover(id === null ? null : String(id)),
@@ -202,7 +250,13 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
             <p>No data found for this area.</p>
           </div>
         ) : null}
-        <SidePanel config={config} items={ranking} dataMode={dataMode} />
+        <SidePanel
+          config={config}
+          items={ranking}
+          dataMode={dataMode}
+          area={controlsArea(load, area, lastLoadedArea.current)}
+          setArea={setArea}
+        />
       </aside>
     </div>
   );

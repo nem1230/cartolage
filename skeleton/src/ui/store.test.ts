@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { AreaQuery } from '../area/index';
 import { useShellStore } from './store';
 
 const defaults = { a: 2, b: 1 };
@@ -12,6 +13,7 @@ beforeEach(() => {
     hoveredId: null,
     theme: 'light',
     activeLayerId: null,
+    area: null,
   });
 });
 
@@ -66,6 +68,28 @@ describe('useShellStore', () => {
     useShellStore.getState().hover(null);
     expect(useShellStore.getState().selectedId).toBeNull();
     expect(useShellStore.getState().hoveredId).toBeNull();
+  });
+
+  it('area starts null and setArea stores it without touching other state', () => {
+    expect(useShellStore.getState().area).toBeNull();
+    useShellStore.getState().resetWeights(defaults);
+    useShellStore.getState().select('s');
+    useShellStore.getState().setTheme('night');
+    useShellStore.getState().setActiveLayer('x');
+    const before = useShellStore.getState();
+    const snapshot = {
+      weights: before.weights,
+      lastValidWeights: before.lastValidWeights,
+      zeroWeights: before.zeroWeights,
+      selectedId: before.selectedId,
+      theme: before.theme,
+      activeLayerId: before.activeLayerId,
+    };
+
+    const next: AreaQuery = { kind: 'radius', center: [10, 20], radius: 5, unit: 'km' };
+    useShellStore.getState().setArea(next);
+    expect(useShellStore.getState().area).toEqual(next);
+    expect(useShellStore.getState()).toMatchObject(snapshot);
   });
 
   it('setActiveLayer stores and clears the id without touching weights, selection, or theme', () => {

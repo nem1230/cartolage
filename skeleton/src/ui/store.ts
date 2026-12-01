@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { AreaQuery } from '../area/index';
 
 export type ShellTheme = 'light' | 'night';
 
@@ -14,6 +15,9 @@ export interface ShellState {
   theme: ShellTheme;
   /** Id of the one registered layer shown on the map; null until resolved. */
   activeLayerId: string | null;
+  /** Runtime area chosen by a control; null means use the config's initial area. */
+  area: AreaQuery | null;
+  setArea: (area: AreaQuery) => void;
   setWeight: (id: string, value: number) => void;
   resetWeights: (defaults: Record<string, number>) => void;
   select: (id: string | null) => void;
@@ -44,6 +48,8 @@ export const useShellStore = create<ShellState>()((set) => ({
   hoveredId: null,
   theme: 'light',
   activeLayerId: null,
+  area: null,
+  setArea: (area) => set({ area }),
   setWeight: (id, value) =>
     set((s) => applyWeights({ ...s.weights, [id]: value }, s.lastValidWeights)),
   resetWeights: (defaults) => set((s) => applyWeights({ ...defaults }, s.lastValidWeights)),
