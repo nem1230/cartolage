@@ -12,11 +12,14 @@ export interface ShellState {
   selectedId: string | null;
   hoveredId: string | null;
   theme: ShellTheme;
+  /** Id of the one registered layer shown on the map; null until resolved. */
+  activeLayerId: string | null;
   setWeight: (id: string, value: number) => void;
   resetWeights: (defaults: Record<string, number>) => void;
   select: (id: string | null) => void;
   hover: (id: string | null) => void;
   setTheme: (theme: ShellTheme) => void;
+  setActiveLayer: (id: string | null) => void;
 }
 
 function hasPositiveWeight(weights: Record<string, number>): boolean {
@@ -40,10 +43,12 @@ export const useShellStore = create<ShellState>()((set) => ({
   selectedId: null,
   hoveredId: null,
   theme: 'light',
+  activeLayerId: null,
   setWeight: (id, value) =>
     set((s) => applyWeights({ ...s.weights, [id]: value }, s.lastValidWeights)),
   resetWeights: (defaults) => set((s) => applyWeights({ ...defaults }, s.lastValidWeights)),
   select: (id) => set({ selectedId: id }),
   hover: (id) => set({ hoveredId: id }),
   setTheme: (theme) => set({ theme }),
+  setActiveLayer: (id) => set({ activeLayerId: id }),
 }));

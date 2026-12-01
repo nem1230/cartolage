@@ -10,12 +10,14 @@ This spec covers: the data-build script `data/pipelines/sunblock/build.mjs` (run
 
 The four Shade Study layers are treated as tract-level aggregates (one polygon or record per tract area), not as individual parcels. The Tract polygons come from layer 1. No field is shared across the four layers, so layers 2, 4, and 5 are joined to the layer 1 polygons by one representative point per Tract: the Build_Script computes that point on the Tract polygon and takes the value from the feature of each of layers 2, 4, and 5 whose polygon contains it. A Tract with no containing feature, or with a null or non-numeric source value, carries `null` for that field (never `NaN` and never a substituted 0); the app shows `null` as "No data", excludes it from scoring, and gives a Tract with missing canopy or solar data the recommendation "Not enough data". Layer 2 is a percentage (the single-family-residential share), and the solar figure is a relative 0-100 index, not an energy estimate; the single PVWatts call supplies only a citywide `kWh_per_kW` figure for context. Every field name the Build_Script expects is declared in one `FIELD_MAP` constant at the top of `build.mjs`, holding the real Shade Study field names, so a human operator can correct a field name in one place when the city changes a layer.
 
-Sunblock-specific logic (the recommendation engine, the Sunblock adapter, and every Sunblock panel) lives in `apps/sunblock/src/`. The permitted changes to the Skeleton (`skeleton/`) are exactly these four, all with generic names only (no tract-, canopy-, solar-, income-, or recommendation-specific name):
+Sunblock-specific logic (the recommendation engine, the Sunblock adapter, and every Sunblock panel) lives in `apps/sunblock/src/`. The permitted changes to the Skeleton (`skeleton/`) are exactly these six, all with generic names only (no tract-, canopy-, solar-, income-, or recommendation-specific name):
 
 1. The Runtime_Value_Layer in `skeleton/src/layers/`: a layer whose per-feature value comes from a runtime value map keyed by feature id and can be replaced without removing or re-adding the map source (Requirement 13).
 2. The pure function `scoreToLegendClass(score, breaks)` in `skeleton/src/layers/`, which the layer's paint logic and the legend both use to choose a class.
 3. The generic throttled score-map push hook in AppShell (the Throttled_Push_Hook), usable for any runtime-value layer.
 4. Two added generic sequential palettes, `cividis` and `oranges`, in `skeleton/src/ui/tokens.ts`, needed because Requirement 6.3 asks for five distinct palettes and the Skeleton defines three.
+5. The optional `getItemLabel` item-label function on `AppConfig`, defaulting to `getItemId`, used by the ranked list and Why panel to show a human-readable item label (Requirement 5.10).
+6. The generic Layer_Picker and the Active_Layer shell-store field, with the pure helpers `initialActiveLayerId`, `resolveActiveLayerId`, and `applyActiveLayer` (Requirement 14).
 
 Each of these SHALL be exported through `skeleton/src/index.ts` where applicable, SHALL be covered by Skeleton tests, and SHALL be listed in the final implementation report together with the output of `git diff --stat -- skeleton/`. Any further Skeleton change requires a design justification (a true gap in the Skeleton's generic extension points, such as a config option, slot, or callback) and an entry in the final implementation report.
 
@@ -63,6 +65,9 @@ Four property-based tests (fast-check), using small invented tract samples and n
 - **Live_Priority_Layer**: The Sunblock priority-score `LayerDef`, built on the Runtime_Value_Layer and fed by the Score_Map.
 - **Map_Update**: One application of a Runtime_Value_Map to the mounted map, changing the colors of the Live_Priority_Layer.
 - **Raw_Data_Layers**: The four Sunblock choropleth `LayerDef`s that style by a fixed Tract feature property: tree canopy percentage, per-capita income, % people of color, and solar opportunity.
+- **UI_Shell**: The Skeleton's `AppShell` and `SidePanel` components (map plus side panel) that render a validated `AppConfig`.
+- **Layer_Picker**: The generic Skeleton control in the UI_Shell side panel that lists every registered `LayerDef` by its `legend.title` and lets the user choose the Active_Layer (Requirement 14).
+- **Active_Layer**: The one registered layer the UI_Shell shows at MapLibre layout visibility `visible`; every other registered layer is at `none`. Its id is UI state held in the Skeleton's shell store.
 - **Priority_Legend_Breaks**: The fixed, config-declared class breaks over the range 0 to 100 used by the Live_Priority_Layer's legend.
 - **Recommendation_Type**: Exactly one of "Plant trees," "Rooftop solar," "Both," "Built shade," or "Protect canopy." A Recommendation_Type is assigned to Complete_Tracts only.
 - **Recommendation_Result**: The union of the five Recommendation_Types and "Not enough data." Every Tract has exactly one Recommendation_Result; a Complete_Tract has a Recommendation_Type and any other Tract has "Not enough data."
@@ -168,6 +173,7 @@ Process constraint (not a system behavior; no automated test): a human operator 
 5. WHEN a Tract's value for the property a Raw_Data_Layer styles by is `null` or missing, THE Sunblock app's layers SHALL display that Tract in the Skeleton Layer_Registry's "No data" class and color, with no Sunblock-specific handling; WHILE a Tract has no Priority_Score entry in the Score_Map, the same rule applies to the Live_Priority_Layer under Requirement 13.9.
 6. THE Live_Priority_Layer's `LayerDef` SHALL declare Priority_Legend_Breaks that span 0 to 100 as a constant in `apps/sunblock/src/config.ts`, independent of the Tract values currently loaded and of the current Weight_Vector.
 7. THE four Raw_Data_Layers SHALL remain static-property choropleth `LayerDef`s with no dependency on the Weight_Vector.
+8. THE Sunblock app SHALL show exactly one of the five `LayerDef`s on the map at a time, the Active_Layer chosen through the Layer_Picker, as stated in Requirement 14.
 
 ### Requirement 7: Priority scoring model
 
@@ -255,9 +261,9 @@ Process constraint (not a system behavior; no automated test): a human operator 
 4. WHEN `pnpm typecheck` runs from the repository root, THE Sunblock app's TypeScript project SHALL compile under `strict: true` with zero type errors, and the `pnpm typecheck` command SHALL exit with a success status.
 5. WHEN `pnpm test` runs from the repository root, THE Sunblock app SHALL run the four Required properties (RP-SB1, RP-SB2, RP-SB3, RP-SB4) in a single run with no watch mode and no network call, using small invented tract samples, and all four Required properties SHALL pass with zero failing assertions.
 6. THE workspace SHALL declare `@turf/boolean-point-in-polygon` and `@turf/point-on-feature` as dependencies available to the Build_Script, alongside the existing `@turf/distance` dependency, and SHALL add no dependency beyond the stack named in `.kiro/steering/tech.md`.
-7. THE Skeleton changes made for this spec SHALL be limited to the Runtime_Value_Layer, the scoreToLegendClass function, the generic AppShell Throttled_Push_Hook, and the two added generic palettes (`cividis` and `oranges`) in `skeleton/src/ui/tokens.ts`, their exports through `skeleton/src/index.ts` where applicable, and their Skeleton tests, with no Sunblock-specific name in `skeleton/`.
+7. THE Skeleton changes made for this spec SHALL be limited to the Runtime_Value_Layer, the scoreToLegendClass function, the generic AppShell Throttled_Push_Hook, the two added generic palettes (`cividis` and `oranges`) in `skeleton/src/ui/tokens.ts`, the optional `getItemLabel` function on `AppConfig`, and the Layer_Picker with the Active_Layer shell-store field and its helpers (`initialActiveLayerId`, `resolveActiveLayerId`, `applyActiveLayer`), their exports through `skeleton/src/index.ts` where applicable, and their Skeleton tests, with no Sunblock-specific name in `skeleton/`.
 8. WHEN `pnpm typecheck` and `pnpm test` run from the repository root after the Skeleton change, THE `skeleton` package and THE Sunblock app SHALL both compile with zero type errors and pass all tests, including the pre-existing Skeleton tests.
-9. THE final implementation report SHALL list the Runtime_Value_Layer, the scoreToLegendClass function, the AppShell Throttled_Push_Hook, and the two added palettes (`cividis` and `oranges`) as Skeleton changes and SHALL include the output of `git diff --stat -- skeleton/`.
+9. THE final implementation report SHALL list the Runtime_Value_Layer, the scoreToLegendClass function, the AppShell Throttled_Push_Hook, the two added palettes (`cividis` and `oranges`), the optional `getItemLabel` function on `AppConfig`, and the Layer_Picker with the Active_Layer shell-store field and its helpers as Skeleton changes and SHALL include the output of `git diff --stat -- skeleton/`.
 
 ### Requirement 13: Live priority map re-coloring
 
@@ -277,3 +283,24 @@ Process constraint (not a system behavior; no automated test): a human operator 
 10. WHEN the Live_Priority_Layer first mounts, THE Sunblock app SHALL seed the Score_Map with default-weight Priority_Scores computed by the Scoring_Engine (equivalent to the Sunblock_Adapter's attached `priority_score`, and not a literal read of that property), keyed by `String(Feature_Id)`, so that the first paint matches the ranked list under the default Weight_Vector.
 11. IF the Score_Map entry for a Tract is a finite number below 0 or above 100, THEN THE Layer_Registry SHALL place that Tract in the lowest class (below 0) or the highest class (above 100) of the Priority_Legend_Breaks, as scoreToLegendClass returns for that score, and SHALL NOT place it in the "No data" class.
 12. IF the default-weight Priority_Scores are unavailable when the Live_Priority_Layer first mounts, or the Scoring_Engine fails during a recompute, THEN THE Sunblock app SHALL show the existing error state, and SHALL leave the last successfully applied Score_Map colors unchanged (or, when none has been applied, place every Tract in the "No data" class and color).
+
+### Requirement 14: Layer picker and single visible layer
+
+**User Story:** As a planning analyst, I want to choose the one map layer that is shown, so that I can see the priority map re-color when I change weights and switch to a raw-data layer when I need it.
+
+#### Acceptance Criteria
+
+1. THE UI_Shell SHALL render a Layer_Picker in the side panel with one option per `LayerDef` registered in the Layer_Registry, in registration order, each option labeled with that `LayerDef`'s `legend.title`.
+2. WHILE the layers are mounted, THE UI_Shell SHALL keep exactly one registered layer, the Active_Layer, at MapLibre layout visibility `visible`, and every other registered layer at `none`.
+3. WHEN the UI_Shell starts and no Active_Layer is stored, THE UI_Shell SHALL set the Active_Layer to the first registered `LayerDef` with `visibleByDefault: true`, or to the first registered `LayerDef` when no `LayerDef` sets `visibleByDefault: true`.
+4. WHEN the user picks a layer in the Layer_Picker, THE UI_Shell SHALL store that layer's id as the Active_Layer in the shell store and SHALL call the Layer_Registry's `setVisible` to show that layer and hide every other registered layer.
+5. WHEN the map style loads again and the layers are re-mounted (including after a theme switch), THE UI_Shell SHALL apply the stored Active_Layer's visibility to the re-mounted layers instead of each `LayerDef`'s `visibleByDefault`.
+6. IF the stored Active_Layer id matches no registered `LayerDef`, THEN THE UI_Shell SHALL use the Active_Layer given by Criterion 3.
+7. THE Layer_Picker SHALL be operable by keyboard alone, with Tab moving focus into and out of the Layer_Picker and the arrow keys changing the picked layer, using native radio inputs grouped in a `fieldset` with a `legend` and no added dependency.
+8. THE Sunblock app's `AppConfig` SHALL set `visibleByDefault: true` on the Live_Priority_Layer and `visibleByDefault: false` on each of the four Raw_Data_Layers, so that the Live_Priority_Layer is the Active_Layer when Sunblock opens.
+9. WHILE the Live_Priority_Layer is the Active_Layer, WHEN the user changes a weight or resets the weights to defaults, THE Sunblock app SHALL apply the Map_Update of Requirement 13.3 to the Live_Priority_Layer and SHALL keep the Live_Priority_Layer the only visible layer.
+10. WHILE a Raw_Data_Layer is the Active_Layer, THE Throttled_Push_Hook SHALL keep supplying the Score_Map to the hidden Live_Priority_Layer, so that the Live_Priority_Layer shows the current Weight_Vector when the user picks it again.
+11. THE Layer_Picker, the Active_Layer shell-store state, and the visibility helpers SHALL live in `skeleton/` with generic names only (no tract-, canopy-, solar-, income-, or recommendation-specific name), SHALL be exported through `skeleton/src/index.ts`, and SHALL be covered by Skeleton tests.
+12. THE final implementation report SHALL list the Layer_Picker change as a further Skeleton change, justified as a gap in the Skeleton's generic extension points, together with the output of `git diff --stat -- skeleton/`.
+
+Scope note (not a system behavior): no legend component exists in the Skeleton UI today (`LayerRegistry.legend()` is computed but not rendered), so this requirement adds no legend display. Showing the Active_Layer's legend is out of scope for this fix.

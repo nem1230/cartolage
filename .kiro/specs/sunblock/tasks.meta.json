@@ -920,6 +920,115 @@
         "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
         "timestamp": 1796146966496
       }
+    ],
+    "14.1 Add the Active_Layer store field and the pure visibility helpers": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147993728
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148052728
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148107103
+      }
+    ],
+    "14.2 Write example tests for the visibility helpers": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147994049
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148112371
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148225592
+      }
+    ],
+    "14.3 Add the LayerPicker and wire it into SidePanel and AppShell": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147994311
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148113404
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148225969
+      }
+    ],
+    "14.4 Write tests for the store, the picker path, and the live-recoloring regression": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147994446
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148230288
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148332160
+      }
+    ],
+    "14.5 Set Sunblock layer visibility defaults and test them": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147994573
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148113989
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148226309
+      }
+    ],
+    "14.6 Final verification for the layer picker": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796147994712
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148335637
+      },
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148394975
+      }
+    ],
+    "14. Layer picker and single visible layer": [
+      {
+        "executionId": "08f39da4-11f9-43cc-b641-1ed47243c981",
+        "chatSessionId": "sess_93eedc96-e1d3-4fe5-81da-0eaf9c53f254",
+        "timestamp": 1796148395298
+      }
     ]
   }
 }

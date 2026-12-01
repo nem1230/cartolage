@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateConfig } from '@cartolage/skeleton';
+import { initialActiveLayerId, validateConfig } from '@cartolage/skeleton';
 import { config, PRIORITY_RANGE } from './config';
 import { toTractItem } from './adapters/tract-item';
 import type { TractProperties } from './adapters/tract-item';
@@ -86,6 +86,15 @@ describe('sunblock config', () => {
       }
     }
     expect(Object.keys(byId('priority-score').legend)).toEqual(['title']);
+  });
+
+  it('shows only the priority layer by default', () => {
+    const visible = config.layers.filter((l) => l.visibleByDefault === true);
+    expect(visible.map((l) => l.id)).toEqual(['priority-score']);
+    for (const l of config.layers) {
+      if (l.id !== 'priority-score') expect(l.visibleByDefault).toBe(false);
+    }
+    expect(initialActiveLayerId(config.layers)).toBe('priority-score');
   });
 
   it("accepts 'Not enough data' as a recommendation_type at the type level", () => {

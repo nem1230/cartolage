@@ -107,6 +107,19 @@
 .cl-why-table {
   font-size: var(--cl-font-size-sm);
 }
+.cl-layer-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-1);
+  margin: 0;
+  padding: var(--cl-space-2) var(--cl-space-3);
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-md);
+}
+.cl-layer-picker input:focus-visible {
+  outline: 2px solid var(--cl-color-accent);
+  outline-offset: 2px;
+}
 
 .cl-ranked-item {
   transition: background-color 120ms ease;

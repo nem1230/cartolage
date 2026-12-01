@@ -32,6 +32,7 @@ const layers: LayerDef[] = [
     property: 'canopy_pct',
     palette: 'magma',
     legend: { title: 'Tree canopy percentage' },
+    visibleByDefault: false,
   },
   {
     id: 'per-capita-income',
@@ -40,6 +41,7 @@ const layers: LayerDef[] = [
     property: 'income_per_capita',
     palette: 'blues',
     legend: { title: 'Per-capita income' },
+    visibleByDefault: false,
   },
   {
     id: 'people-of-color',
@@ -48,6 +50,7 @@ const layers: LayerDef[] = [
     property: 'bipoc_pct',
     palette: 'cividis',
     legend: { title: "% people of color (city 'minority' field)" },
+    visibleByDefault: false,
   },
   {
     id: 'solar-opportunity',
@@ -56,6 +59,7 @@ const layers: LayerDef[] = [
     property: 'solar_opportunity',
     palette: 'oranges',
     legend: { title: 'Solar opportunity (relative 0-100 index)' },
+    visibleByDefault: false,
   },
 ];
 

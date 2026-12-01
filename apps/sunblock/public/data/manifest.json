@@ -2,23 +2,23 @@
   "sources": {
     "layer1": {
       "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/1",
-      "retrievedAt": "2026-12-01T17:45:00.096Z"
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
     },
     "layer2": {
       "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/2",
-      "retrievedAt": "2026-12-01T17:45:00.096Z"
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
     },
     "layer4": {
       "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/4",
-      "retrievedAt": "2026-12-01T17:45:00.096Z"
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
     },
     "layer5": {
       "url": "https://maps.phoenix.gov/pub/rest/services/Public/Shade_Study_Data_CMO_OHR/MapServer/5",
-      "retrievedAt": "2026-12-01T17:45:00.096Z"
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
     },
     "pvwatts": {
       "url": "https://developer.nlr.gov/api/pvwatts/v8.json",
-      "retrievedAt": "2026-12-01T17:45:00.096Z"
+      "retrievedAt": "2026-12-01T18:15:08.723Z"
     }
   },
   "assumptions": {

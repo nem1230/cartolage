@@ -6,7 +6,7 @@ Sunblock is the first real app on `@cartolage/skeleton`. It replaces the Vite sm
 
 The four Shade Study layers are treated as tract-level aggregates, not individual parcels. Layer 1 supplies the Tract polygons (the City of Phoenix's tract areas, with no Census tract numbers). No field is shared across the four layers, so layers 2, 4, and 5 are joined to the layer 1 polygons by a single point-in-polygon join in one direction only: the script computes one point on each Tract polygon and takes the value from the feature of each layer whose polygon contains that point. A Tract with no containing feature, or whose source value is null or non-numeric, carries `null` for that field. The app shows `null` as "No data", leaves it out of scoring, and recommends "Not enough data" for a Tract with missing canopy or solar data. Layer 2 supplies `sfr_share_pct`, a percentage (the single-family-residential share, read from `NEW_SFABVE`). The solar figure is a relative 0-100 index, `sfr_share_pct × (1 − 0.5 × canopy_fraction)`, not an energy estimate. The single PVWatts call supplies only a citywide `kWh_per_kW` figure shown for context. The energy-based formula in ADR-004 (`docs/kiro-journal/decisions/ADR-004-solar-approach.md`, usable roof area × kWh_per_kW × panel density × (1 − shade)) is superseded by this relative index; ADR-004's "report estimated annual MWh" consequence does not apply to this spec.
 
-The requirements enumerate the Skeleton changes this spec makes (Introduction, 12.7, 12.9), all with generic names: the **Runtime_Value_Layer** and the pure function **`scoreToLegendClass`** in `skeleton/src/layers/`, the generic **Throttled_Push_Hook** in `AppShell`, and two added sequential palettes (`cividis`, `oranges`) in `skeleton/src/ui/tokens.ts`. Everything else the requirements ask for (panels rendered alongside the Why panel, a Collection-backed shortlist, CSV export, choropleth layers, the scoring engine) already exists in the Skeleton and is used through config. Reading the real code found one further true gap in the Skeleton's generic extension points: the ranked list and Why panel label items with `getItemId`, which is now an integer string. It is covered by a small optional `getItemLabel` config callback, justified under "Conflicts and gaps" below, as the Introduction's rule for further Skeleton changes requires.
+The requirements enumerate the Skeleton changes this spec makes (Introduction, 12.7, 12.9), all with generic names: the **Runtime_Value_Layer** and the pure function **`scoreToLegendClass`** in `skeleton/src/layers/`, the generic **Throttled_Push_Hook** in `AppShell`, two added sequential palettes (`cividis`, `oranges`) in `skeleton/src/ui/tokens.ts`, the optional `getItemLabel` config callback, and the Layer_Picker with the Active_Layer store field (Requirement 14). Everything else the requirements ask for (panels rendered alongside the Why panel, a Collection-backed shortlist, CSV export, choropleth layers, the scoring engine) already exists in the Skeleton and is used through config. Reading the real code found two further true gaps in the Skeleton's generic extension points. The first: the ranked list and Why panel label items with `getItemId`, which is now an integer string. It is covered by a small optional `getItemLabel` config callback, justified under "Conflicts and gaps" below. The second: no way to show one map layer at a time, covered by the Layer_Picker in section 7.
 
 ### Decisions made while grounding this design in the real code
 
@@ -23,7 +23,7 @@ The requirements enumerate the Skeleton changes this spec makes (Introduction, 1
 ### Conflicts and gaps found against the real code
 
 1. **`apps/sunblock/src/App.test.ts` enforces the smoke-screen contract.** The existing test asserts `App.tsx` imports only `@cartolage/skeleton`/`react`, contains the Phoenix `LngLat`, and uses **no** `defineApp`, scoring, layers, or adapter/data vocabulary. Requirement 12.2 requires `App.tsx` to render `AppShell` with a real `AppConfig`, which necessarily uses all of those. This test is superseded, not satisfiable alongside the new `App.tsx`, and must be replaced (not amended) as part of implementing Requirement 12.
-2. **Item labels (gap, Requirement 5.10).** `SidePanel.tsx` builds `getLabel = (item) => config.getItemId(item)` and passes it to `RankedList` and `WhyPanel`. With `getItemId` now returning `String(feature.id)`, the ranked list and Why panel would read the bare Feature_Id (for example "3") instead of "Tract area 17". Resolution: add an optional `getItemLabel?: (item: F) => string` to `AppConfig` (generic name, defaults to `getItemId`, so every existing app is unchanged) and have `SidePanel` use `config.getItemLabel ?? config.getItemId`. This is the fifth Skeleton change and is listed separately in the Skeleton Changes Summary and the final report.
+2. **Item labels (gap, Requirement 5.10).** `SidePanel.tsx` builds `getLabel = (item) => config.getItemId(item)` and passes it to `RankedList` and `WhyPanel`. With `getItemId` now returning `String(feature.id)`, the ranked list and Why panel would read the bare Feature_Id (for example "3") instead of "Tract area 17". Resolution: add an optional `getItemLabel?: (item: F) => string` to `AppConfig` (generic name, defaults to `getItemId`, so every existing app is unchanged) and have `SidePanel` use `config.getItemLabel ?? config.getItemId`. This is the fifth Skeleton change (the sixth is the Layer_Picker, section 7) and is listed separately in the Skeleton Changes Summary and the final report.
 3. **Selection id types (verified, no fix needed).** `MapShell.featureIdOf` returns the raw `feature.id` (a `number` for a numeric-id GeoJSON feature) and calls `onSelect(string | number)`. `AppShell.handleSelect` / `handleHover` convert with `String(id)`, and `SidePanel` and `RankedList` compare `it.id === selectedId` as strings. Selected and hovered ids are therefore `String(feature.id)`, identical to the ranking ids. `featureIdOf` falls back to `properties.id` only when `feature.id` is missing, which never happens for Sunblock tracts.
 
 ## Architecture
@@ -324,7 +324,7 @@ useEffect(() => {
 
 **`skeleton/src/ui/tokens.ts`** (additive, sanctioned by the Introduction and 12.7): `PaletteName` gains `'cividis' | 'oranges'`; `SHARED.palettes` gains two five-step, color-blind-safe sequential ramps under those names. No other token changes.
 
-**`skeleton/src/config/types.ts` and `skeleton/src/ui/SidePanel.tsx`** (additive, the one change beyond the enumerated four; see Conflicts and gaps item 2): `AppConfig<F>` gains `getItemLabel?: (item: F) => string`, documented as "human-readable label for an item; defaults to `getItemId`". `SidePanel` computes `const getLabel = config.getItemLabel ?? config.getItemId` and passes it to `RankedList` and `WhyPanel`. `defineApp()` validation is unchanged, since the field is optional. A small Skeleton test covers both the default and the override.
+**`skeleton/src/config/types.ts` and `skeleton/src/ui/SidePanel.tsx`** (additive, the fifth Skeleton change; see Conflicts and gaps item 2): `AppConfig<F>` gains `getItemLabel?: (item: F) => string`, documented as "human-readable label for an item; defaults to `getItemId`". `SidePanel` computes `const getLabel = config.getItemLabel ?? config.getItemId` and passes it to `RankedList` and `WhyPanel`. `defineApp()` validation is unchanged, since the field is optional. A small Skeleton test covers both the default and the override.
 
 ### 3. Sunblock adapter (`apps/sunblock/src/adapters/sunblock-adapter.ts`)
 
@@ -485,6 +485,50 @@ export function recommendFor(
 
 `@dnd-kit/core`, `@dnd-kit/sortable`, and `@dnd-kit/utilities` are added to `apps/sunblock/package.json` (already named in `tech.md`'s approved stack, so this is not a new-dependency decision needing justification beyond "first use").
 
+### 7. Skeleton extension: Layer_Picker and single visible layer (Requirement 14)
+
+**Root cause of "live recoloring does not work when changing slider values."** The live recoloring works, but the Live_Priority_Layer is hidden. `mount()` treats a missing `visibleByDefault` as visible, and the four Raw_Data_Layers omit it, so all five fill layers (opacity 0.75 each) are visible; MapLibre draws the four later-registered layers on top of `priority-score`, letting about 0.25^4 ≈ 0.4% of it through. Nothing in the Skeleton UI calls `LayerRegistry.setVisible`, so the user cannot switch layers. This is a gap in the Skeleton's generic extension points (the Introduction's rule for further Skeleton changes), fixed with generic names only.
+
+**Shell store** (`skeleton/src/ui/store.ts`, additive): `activeLayerId: string | null` (initial `null`) and `setActiveLayer(id: string | null)`. It is UI state, like `selectedId` and `theme`.
+
+**Pure helpers** (new `skeleton/src/layers/active-layer.ts`, exported through `skeleton/src/layers/index.ts`):
+
+```ts
+/** First def with visibleByDefault === true, else the first def, else null (14.3). */
+export function initialActiveLayerId(defs: readonly LayerDef[]): string | null;
+/** storedId when it names a registered def, otherwise initialActiveLayerId(defs) (14.6). */
+export function resolveActiveLayerId(defs: readonly LayerDef[], storedId: string | null): string | null;
+/** For every def in registry.list() whose layer exists on the map (map.getLayer(def.id)),
+ *  calls registry.setVisible(map, def.id, def.id === activeId) (14.2, 14.4). */
+export function applyActiveLayer(map: MapLibreMap, registry: LayerRegistry, activeId: string | null): void;
+```
+
+`LayerRegistry` and `mount()` stay unchanged. `mount()` still adds each layer with `visibleByDefault`, and the shell corrects visibility right after. This keeps the registry interface and its existing tests as they are.
+
+**`AppShell.tsx`** (additive):
+- An effect on `config.layers`, declared before the mount effect, sets the store's `activeLayerId` to `resolveActiveLayerId(config.layers, current)` when that differs from the stored value (14.3, 14.6).
+- `mountAll` (the existing `style.load` handler) calls `applyActiveLayer(map, registry, resolveActiveLayerId(registry.list(), useShellStore.getState().activeLayerId))` right after its mount loop. It reads the store at call time, so the handler is never stale. The call runs in the same synchronous handler as the re-added layers, so no frame renders with the `visibleByDefault` visibility. A theme switch recreates the registry (it depends on `tokens`) and reloads the style; `mountAll` then re-applies the stored Active_Layer (14.5).
+- An effect on `[map, activeLayerId, layerRegistry]` calls `applyActiveLayer` when `map.isStyleLoaded()`; otherwise the next `mountAll` applies it (14.4).
+- Neither effect depends on `ranking`, so a weight change makes no layout call on any layer and Requirement 13.5 still holds. The Throttled_Push_Hook is unchanged and keeps pushing to the runtime-value layer whether it is visible or hidden (14.9, 14.10). `interactiveLayerIds` is unchanged; MapLibre does not return features from hidden layers, so clicks select through the Active_Layer.
+
+**`LayerPicker.tsx`** (new `skeleton/src/ui/LayerPicker.tsx`, exported through `skeleton/src/ui/index.ts`):
+
+```ts
+export interface LayerPickerProps {
+  layers: readonly { id: string; label: string }[];
+  activeId: string | null;
+  onChange: (id: string) => void;
+}
+```
+
+It renders `<fieldset className="cl-layer-picker"><legend>Map layer</legend>` with one `<label><input type="radio" name="cl-layer-picker" value={id} checked={id === activeId} onChange={() => onChange(id)} /> {label}</label>` per layer, and renders nothing for an empty list. Native radios in one named group give Tab into and out of the group and arrow-key selection with no added dependency (14.7). A small `.cl-layer-picker` rule may be added to `shell.css` using existing CSS variables; no new tokens.
+
+**`SidePanel.tsx`** (additive): reads `activeLayerId` and `setActiveLayer` from the store and renders `<LayerPicker layers={config.layers.map((d) => ({ id: d.id, label: d.legend.title }))} activeId={resolveActiveLayerId(config.layers, activeLayerId)} onChange={setActiveLayer} />` between `DataModeBanner` and `WeightSliders` (14.1).
+
+**Legend display is out of scope.** No Skeleton UI component renders `LayerRegistry.legend()` today, so this fix adds none (Requirement 14 scope note).
+
+**Sunblock config** (`apps/sunblock/src/config.ts`): set `visibleByDefault: false` on `tree-canopy`, `per-capita-income`, `people-of-color`, and `solar-opportunity`; keep `visibleByDefault: true` on `priority-score` (14.8). With the helpers above, `priority-score` would be the Active_Layer even without this change (it is the first def with `true`), but the explicit `false` values also make `mount()`'s own default visibility correct.
+
 ## Data Models
 
 **Tract GeoJSON feature** (`apps/sunblock/public/data/tracts.geojson`, written by the build script, read by the adapter):
@@ -548,6 +592,7 @@ interface Manifest {
 | Shortlist: add a duplicate / remove unknown / move out of range | Skeleton's existing `Result` error from `addItem`/`removeItem`/`moveItem`; panel shows an inline message, collection unchanged (already Skeleton-tested behavior, reused as-is). |
 | About_Drawer: manifest fetch fails or a field is absent | Per-field "unavailable" text; the rest of the drawer still renders (11.4). |
 | Runtime_Value_Layer: id missing from the current Score_Map, or a non-finite value | `scoreToLegendClass` returns `'no-data'`; the tract renders in the "No data" class/color — no Sunblock-specific handling (13.9). |
+| Layer_Picker: stored Active_Layer id matches no registered `LayerDef`, or a def's layer is not on the map yet | `resolveActiveLayerId` falls back to the initial Active_Layer (14.6); `applyActiveLayer` skips ids for which `map.getLayer` returns nothing, and the next `mountAll` applies visibility once they exist. |
 | Runtime_Value_Layer: adapter load fails at first mount, or a later recompute throws `ZeroWeightsError` | Existing `AppShell` error/fallback paths apply; the layer keeps its last successfully applied colors, or shows "No data" everywhere if none has ever been applied (13.12). |
 
 ## Testing Strategy
@@ -578,6 +623,7 @@ Pure logic (`build.mjs`'s field/join/formula/validation functions, `scoreToLegen
 - Shortlist: one CSV golden-string example including the `id` (Feature_Id) and `tract_id` columns, the tract label, and a shortlisted tract's current-weight-vector score/rank, phase label, and attribution row (10.7); one duplicate-add example (10.3). The CSV example includes a tract whose recommendation is "Not enough data" and a null cell, which becomes an empty field (10.8).
 - About_Drawer: one example with a manifest missing a field, asserting only that field shows "unavailable" (11.4). Another example checks that `missingCounts` rows render, and that an absent `missingCounts` gives "unavailable" per count (11.12).
 - `apps/sunblock/src/App.test.ts`: rewritten to assert `App.tsx` renders `AppShell` with the real config (replaces the smoke-screen assertions it currently makes — see Conflicts and gaps item 1).
+- Layer_Picker (Requirement 14), example tests only, with a recording stub map like `skeleton/src/layers/runtime-value.test.ts` (records added layers and their visibility; `getLayer` returns a recorded layer; `setLayoutProperty` updates it). With five generic defs shaped like Sunblock's (one `runtime-value` def with `visibleByDefault: true`, four `choropleth` defs with `false`): after `mount()` and `applyActiveLayer`, exactly one layer is `visible`; after `setActiveLayer` to another id and `applyActiveLayer`, exactly that layer is `visible`; after a second `mount()` on a fresh stub map with a fresh registry (a theme switch), the stored Active_Layer is still the only visible one. `initialActiveLayerId` and `resolveActiveLayerId` cover the no-`visibleByDefault` fallback, the empty list, and an unknown stored id. Regression guard for the original report: with the runtime-value layer active, a weight change pushed through `pushRuntimeValues` still calls `setFeatureState` with the new classes and makes no `setLayoutProperty` call. The repo has no DOM test harness, so `LayerPicker.tsx` gets a static source check (`fieldset`, `legend`, `type="radio"`) like `App.test.ts`; keyboard operation is a manual check. A Sunblock config test asserts exactly one layer has `visibleByDefault: true` and it is `priority-score`. No new property: the behavior does not vary with input in a way 100 runs would explore better than these examples.
 - `skeleton/src/boundary.test.ts` (unchanged, reused as-is): already fails the build if any new Skeleton source file contains "canopy", "solar", "tracts", etc., so it doubles as the check for Requirement 13.1's "generic names only."
 
 Property test configuration matches `skeleton-core`'s precedent: `fc.assert(..., { numRuns: 100 })` minimum (200 for the four required properties), one `// Feature: sunblock, Property N: <title>` tag comment per test referencing this document, `*.property.test.ts` naming, shared generators added to `skeleton/src/testing/` only if a generator is genuinely reusable beyond Sunblock (none of RP-SB1–4's inputs are — Sunblock-specific generators for tract-shaped records live beside the Sunblock test files instead, not in `skeleton/src/testing/`, since that directory is Skeleton-only and scanned by the boundary test).
@@ -645,15 +691,17 @@ For all finite scores below, within, and above a fixed `Breaks` range, and for e
 | 11.12 `missingCounts` in the drawer | `about-facts.ts`, `AboutDrawer.tsx` |
 | 12. App definition and workspace integration | `config.ts`, `App.tsx`, root `package.json` devDependencies `@turf/boolean-point-in-polygon` and `@turf/point-on-feature` (12.6; `@turf/distance` stays in `skeleton/package.json`), replaced `App.test.ts`; Skeleton changes listed below (12.7, 12.9) |
 | 13. Live priority re-coloring | Skeleton `layers/` Runtime_Value_Layer + `scoreToLegendClass` (RP-SB4), `AppShell`'s Throttled_Push_Hook |
+| 6.8, 14. Layer picker and single visible layer | Skeleton `store.ts` (`activeLayerId`, `setActiveLayer`), `layers/active-layer.ts` (`initialActiveLayerId`, `resolveActiveLayerId`, `applyActiveLayer`), `ui/LayerPicker.tsx`, `SidePanel.tsx`, `AppShell.tsx` effects; Sunblock `config.ts` `visibleByDefault` values (section 7) |
 
 ## Skeleton Changes Summary
 
-For the final implementation report, these additive, generic changes (no Sunblock-specific name) touch the Skeleton. Items 1–4 are the enumerated changes in the requirements (Introduction, 12.7, 12.9); item 5 is the one further change justified in this design.
+For the final implementation report, these additive, generic changes (no Sunblock-specific name) touch the Skeleton. Items 1–6 are the enumerated changes in the requirements (Introduction, 12.7, 12.9); items 5 and 6 are also justified as gaps in this design.
 
 1. **Runtime_Value_Layer**: `skeleton/src/layers/types.ts` (`'runtime-value'` `LayerType`, `LayerDef.range`), `skeleton/src/layers/registry.ts` (`setRuntimeValues` using the integer `feature.id` captured at mount, with the stored-values re-apply at `mount()`; runtime-value mount and legend branches), `skeleton/src/layers/index.ts` (exports).
 2. **`scoreToLegendClass`** (and `LegendClassIndex`): `skeleton/src/layers/legend.ts`, exported through `skeleton/src/layers/index.ts` and `skeleton/src/index.ts`.
 3. **Throttled_Push_Hook**: `skeleton/src/ui/AppShell.tsx` (generic throttled push effect and private `createLeadingTrailingThrottle` helper).
 4. **Two palettes, `cividis` and `oranges`**: `skeleton/src/ui/tokens.ts` (`PaletteName`, `SHARED.palettes`), plus a token test update.
 5. **Optional `AppConfig.getItemLabel`** (justified gap, Conflicts and gaps item 2): `skeleton/src/config/types.ts`, `skeleton/src/ui/SidePanel.tsx`.
+6. **Layer_Picker and single visible layer** (justified gap, section 7, Requirement 14): `skeleton/src/ui/store.ts`, `skeleton/src/layers/active-layer.ts` (new), `skeleton/src/layers/index.ts`, `skeleton/src/ui/LayerPicker.tsx` (new), `skeleton/src/ui/index.ts`, `skeleton/src/ui/SidePanel.tsx`, `skeleton/src/ui/AppShell.tsx`, optionally `skeleton/src/ui/shell.css`.
 
-Each change comes with Skeleton tests. `skeleton/src/boundary.test.ts` already scans every Skeleton source file for banned words and banned import paths, so it confirms the changes carry no domain vocabulary. The report lists all five and includes the output of `git diff --stat -- skeleton/` run after implementation, expected to show only the files above plus their test files.
+Each change comes with Skeleton tests. `skeleton/src/boundary.test.ts` already scans every Skeleton source file for banned words and banned import paths, so it confirms the changes carry no domain vocabulary. The report lists all six and includes the output of `git diff --stat -- skeleton/` run after implementation, expected to show only the files above plus their test files.

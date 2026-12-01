@@ -319,13 +319,58 @@ Conventions that apply to every task:
     - In the chat report, state that a human must re-run `NREL_API_KEY=<key> node data/pipelines/sunblock/build.mjs` to regenerate `tracts.geojson` and `manifest.json` (the existing files predate this fix), and read the printed `joinObjectIdAgreement` and `missingCounts`.
     - _Requirements: 12.4, 12.5, 12.8_
 
+- [x] 14. Layer picker and single visible layer
+  - [x] 14.1 Add the Active_Layer store field and the pure visibility helpers
+    - File: `skeleton/src/ui/store.ts`. Add `activeLayerId: string | null` (initial `null`) and `setActiveLayer(id: string | null)` to `ShellState` and the store. Change nothing else in the store.
+    - File (new): `skeleton/src/layers/active-layer.ts`. Export `initialActiveLayerId(defs)` (first def with `visibleByDefault === true`, else the first def, else `null`), `resolveActiveLayerId(defs, storedId)` (`storedId` when it names a registered def, else `initialActiveLayerId(defs)`), and `applyActiveLayer(map, registry, activeId)` (for every def in `registry.list()` whose layer exists per `map.getLayer(def.id)`, call `registry.setVisible(map, def.id, def.id === activeId)`). Use `import type` for type-only imports; generic names only.
+    - Export the three helpers from `skeleton/src/layers/index.ts` (re-exported by `skeleton/src/index.ts`). Do not change `LayerRegistry`, `mount()`, or `setVisible`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 14.2, 14.3, 14.4, 14.6, 14.11_
+
+  - [x] 14.2 Write example tests for the visibility helpers
+    - File (new): `skeleton/src/layers/active-layer.test.ts`. Use a recording stub map like `skeleton/src/layers/runtime-value.test.ts`: `addLayer` records the layer with its `layout.visibility`, `getLayer` returns a recorded layer or `undefined`, `setLayoutProperty` updates the recorded visibility, plus `getSource`, `addSource`, and `setFeatureState`. Generic invented defs and features only (no Sunblock vocabulary).
+    - Defs shaped like Sunblock's: one `runtime-value` def (with `range`) and `visibleByDefault: true` registered first, then four `choropleth` defs with `visibleByDefault: false`, all on one source.
+    - Cover: after `mount()` and `applyActiveLayer(map, registry, resolveActiveLayerId(defs, null))`, exactly one layer has visibility `visible` and it is the `runtime-value` def; `applyActiveLayer` with another def's id makes exactly that layer `visible` and the other four `none`; after a second `mount()` on a fresh stub map with a fresh registry (simulating a theme switch) and `applyActiveLayer` with the stored id, the stored layer is still the only `visible` one, not the `visibleByDefault` one; with defs that omit `visibleByDefault` entirely, only the first def ends up `visible`; `initialActiveLayerId` returns the first `visibleByDefault: true` def, the first def when none sets it, and `null` for an empty list; `resolveActiveLayerId` falls back for an unknown stored id; `applyActiveLayer` skips a def whose layer is not on the map without throwing.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.6_
+
+  - [x] 14.3 Add the LayerPicker and wire it into SidePanel and AppShell
+    - File (new): `skeleton/src/ui/LayerPicker.tsx`. Props `{ layers: readonly { id: string; label: string }[]; activeId: string | null; onChange: (id: string) => void }`. Render `<fieldset className="cl-layer-picker">` with `<legend>Map layer</legend>` and one `<label>` per layer wrapping `<input type="radio" name="cl-layer-picker" value={id} checked={id === activeId} onChange={() => onChange(id)} />` and the label text. Render nothing for an empty list. No new dependency. Export `LayerPicker` and `LayerPickerProps` from `skeleton/src/ui/index.ts`.
+    - File: `skeleton/src/ui/SidePanel.tsx`. Read `activeLayerId` and `setActiveLayer` from `useShellStore`; render `<LayerPicker>` between `DataModeBanner` and `WeightSliders` with `layers = config.layers.map((d) => ({ id: d.id, label: d.legend.title }))`, `activeId = resolveActiveLayerId(config.layers, activeLayerId)`, and `onChange = setActiveLayer`.
+    - File: `skeleton/src/ui/AppShell.tsx`. (a) An effect on `config.layers`, declared before the mount effect, that sets the store's `activeLayerId` to `resolveActiveLayerId(config.layers, current)` when it differs. (b) In `mountAll`, after the mount loop, call `applyActiveLayer(map, registry, resolveActiveLayerId(registry.list(), useShellStore.getState().activeLayerId))`. (c) An effect on `[map, activeLayerId, layerRegistry]` that calls `applyActiveLayer` when `map.isStyleLoaded()`. None of these effects depends on `ranking`; leave the Throttled_Push_Hook effect unchanged.
+    - Optional styling only: a small `.cl-layer-picker` rule in `skeleton/src/ui/shell.css` using existing CSS variables; no new tokens. Do not add a legend component (out of scope).
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.7, 14.9, 14.10, 14.11, 13.5_
+
+  - [x] 14.4 Write tests for the store, the picker path, and the live-recoloring regression
+    - File: `skeleton/src/ui/store.test.ts`. Add `activeLayerId: null` to the `beforeEach` reset; add a case that `setActiveLayer('x')` stores `'x'` and `setActiveLayer(null)` clears it, leaving weights, selection, and theme unchanged.
+    - File (new): `skeleton/src/ui/layer-picker.test.ts`, with the same recording stub map style and generic Sunblock-shaped defs as task 14.2.
+    - Picker path: mount, apply the initial Active_Layer, then call `useShellStore.getState().setActiveLayer(<another id>)` (what the picker's `onChange` calls) and `applyActiveLayer(map, registry, resolveActiveLayerId(defs, store.activeLayerId))`; assert exactly that layer is `visible`.
+    - Regression guard for the original report: with the `runtime-value` layer active, call `pushRuntimeValues` with ranking A, advance Vitest fake timers by 100 ms, then call it with ranking B; assert `setFeatureState` was called for the integer feature ids with the classes `scoreToLegendClass` gives for ranking B, the `runtime-value` layer is still the only `visible` layer, and the pushes made zero `setLayoutProperty` calls.
+    - Static check (the repo has no DOM test harness): read `skeleton/src/ui/LayerPicker.tsx` as text and assert it contains `<fieldset`, `<legend`, and `type="radio"`, and that `SidePanel.tsx` renders `LayerPicker`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 14.4, 14.7, 14.9, 14.10_
+
+  - [x] 14.5 Set Sunblock layer visibility defaults and test them
+    - File: `apps/sunblock/src/config.ts`. Add `visibleByDefault: false` to `tree-canopy`, `per-capita-income`, `people-of-color`, and `solar-opportunity`; keep `visibleByDefault: true` on `priority-score`. Change nothing else.
+    - File: `apps/sunblock/src/config.test.ts`. Keep every existing assertion; add one that exactly one layer has `visibleByDefault: true` and its id is `priority-score`, and that `initialActiveLayerId(config.layers)` (imported from `@cartolage/skeleton`) returns `'priority-score'`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 6.8, 14.8_
+
+  - [x] 14.6 Final verification for the layer picker
+    - From the repo root run `pnpm typecheck` and `pnpm test` (single run, never watch). Confirm the new tests, RP-SB1 to RP-SB4, and `skeleton/src/boundary.test.ts` pass. Do not run `build.mjs` and do not start dev servers.
+    - Run `git diff --stat -- skeleton/` and count the Skeleton files this group changed (expected: `store.ts`, `store.test.ts`, `active-layer.ts`, `active-layer.test.ts`, `layers/index.ts`, `LayerPicker.tsx`, `layer-picker.test.ts`, `ui/index.ts`, `SidePanel.tsx`, `AppShell.tsx`, and optionally `shell.css`).
+    - In the chat report, list the Layer_Picker as a further Skeleton change justified as a generic extension-point gap, with the `git diff --stat -- skeleton/` output and the file count, and ask the human to check manually that the priority map re-colors while dragging a slider and that the picker works by keyboard (Tab, arrow keys).
+    - _Requirements: 12.4, 12.8, 14.11, 14.12_
+
 ## Notes
 
 - Tasks marked with `*` are optional: 3.5 (Requirement 13.2 test), 4.2 (13.6 and 13.7 tests), and 4.3 (13.5 test). The behaviors they check are required and are implemented in tasks 3.2, 4.1, and 11.1.
 - The four required property tests are 3.3 (RP-SB4), 7.2 (RP-SB1), 7.3 (RP-SB2), and 8.2 (RP-SB3). Task group 13 updates RP-SB1 to RP-SB3 for null handling in tasks 13.7 and 13.9 and adds the required offset-layers join test in task 13.4.
 - Task group 13 supersedes the join, missing-layer-2, excluded-feature, and recommendation behavior stated in the completed tasks 6.2, 6.3, 7.1, 7.4, 8.1, 8.3, 9.1, 9.2, and 10.1 to 10.4; those tasks stay checked and keep their numbering.
 - `build.mjs` is never executed by the agent. Its tests use mocked `fetch` and invented data. `FIELD_MAP` already holds the real Shade Study field names; the human operator runs the build, and edits `FIELD_MAP` only if the city changes a field (the build prints every layer's fields on a missing field).
-- Manual checks with no automated task: map rendering and live re-coloring while dragging sliders, keyboard operation of the shortlist drag and drop, and color contrast of the five palettes.
+- Manual checks with no automated task: map rendering and live re-coloring while dragging sliders, keyboard operation of the shortlist drag and drop, keyboard operation of the Layer_Picker, and color contrast of the five palettes.
+- Task group 14 fixes the report that live re-coloring did not work: the priority layer re-colored but sat under four visible raw-data layers. All of its sub-tasks are required. It adds a generic Skeleton Layer_Picker (a justified further Skeleton change, design section 7) and adds no legend component.
 - The Shade Study and PVWatts rows already exist in `data/SOURCES.md`; task 1.2 adds the Tree and Shade Master Plan target row and corrects the Shade Study row's "2 SFR parcels" wording and field names.
 
 ## Task Dependency Graph
@@ -345,7 +390,11 @@ Conventions that apply to every task:
     { "id": 9, "tasks": ["13.2", "13.4", "13.5", "13.9", "13.10"] },
     { "id": 10, "tasks": ["13.3", "13.7", "13.11", "13.12"] },
     { "id": 11, "tasks": ["13.6", "13.13"] },
-    { "id": 12, "tasks": ["13.14"] }
+    { "id": 12, "tasks": ["13.14"] },
+    { "id": 13, "tasks": ["14.1"] },
+    { "id": 14, "tasks": ["14.2", "14.3", "14.5"] },
+    { "id": 15, "tasks": ["14.4"] },
+    { "id": 16, "tasks": ["14.6"] }
   ]
 }
 ```

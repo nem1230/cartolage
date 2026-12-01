@@ -14,5 +14,7 @@ export { WeightSliders } from './WeightSliders';
 export type { WeightSlidersProps, WeightSliderFactor } from './WeightSliders';
 export { DataModeBanner } from './DataModeBanner';
 export type { DataModeBannerProps } from './DataModeBanner';
+export { LayerPicker } from './LayerPicker';
+export type { LayerPickerProps } from './LayerPicker';
 export { ThemeToggle } from './ThemeToggle';
 export type { ThemeToggleProps } from './ThemeToggle';

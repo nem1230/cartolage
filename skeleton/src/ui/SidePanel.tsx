@@ -2,9 +2,11 @@ import type { ReactElement } from 'react';
 import type { DataMode } from '../adapters/index';
 import { resolveItemLabel } from '../config/item-label';
 import type { AppConfig } from '../config/types';
+import { resolveActiveLayerId } from '../layers/active-layer';
 import { defaultWeights } from '../scoring/index';
 import type { ScoredItem } from '../scoring/index';
 import { DataModeBanner } from './DataModeBanner';
+import { LayerPicker } from './LayerPicker';
 import { RankedList } from './RankedList';
 import { ThemeToggle } from './ThemeToggle';
 import { WeightSliders } from './WeightSliders';
@@ -28,11 +30,16 @@ export function SidePanel<F>({ config, items, dataMode }: SidePanelProps<F>): Re
   const select = useShellStore((s) => s.select);
   const hover = useShellStore((s) => s.hover);
   const setTheme = useShellStore((s) => s.setTheme);
+  const activeLayerId = useShellStore((s) => s.activeLayerId);
+  const setActiveLayer = useShellStore((s) => s.setActiveLayer);
 
   const defaults = defaultWeights(config.scoring);
   const factors = config.scoring.factors.map((f) => ({ id: f.id, label: f.label }));
   const selected = items.find((it) => it.id === selectedId) ?? null;
   const getLabel = resolveItemLabel(config);
+
+  const layerOptions = config.layers.map((d) => ({ id: d.id, label: d.legend.title }));
+  const activeId = resolveActiveLayerId(config.layers, activeLayerId);
 
   const panels = Object.entries(config.panels ?? {});
 
@@ -43,6 +50,7 @@ export function SidePanel<F>({ config, items, dataMode }: SidePanelProps<F>): Re
         <ThemeToggle theme={theme} onChange={setTheme} />
       </header>
       <DataModeBanner dataMode={dataMode} demoBannerText={config.demoBannerText} />
+      <LayerPicker layers={layerOptions} activeId={activeId} onChange={setActiveLayer} />
       <WeightSliders
         factors={factors}
         weights={weights}

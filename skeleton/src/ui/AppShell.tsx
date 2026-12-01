@@ -5,7 +5,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 import { createAdapterRegistry } from '../adapters/index';
 import type { DataMode, LoadResult } from '../adapters/index';
 import type { AppConfig } from '../config/types';
-import { createLayerRegistry } from '../layers/index';
+import { applyActiveLayer, createLayerRegistry, resolveActiveLayerId } from '../layers/index';
 import { MapShell } from '../map/index';
 import { defaultWeights, scoreItems, ZeroWeightsError } from '../scoring/index';
 import type { ScoredItem } from '../scoring/index';
@@ -43,6 +43,7 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
   const lastValidWeights = useShellStore((s) => s.lastValidWeights);
   const select = useShellStore((s) => s.select);
   const hover = useShellStore((s) => s.hover);
+  const activeLayerId = useShellStore((s) => s.activeLayerId);
 
   const [map, setMap] = useState<MapLibreMap | null>(null);
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
@@ -111,6 +112,13 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
     }
   }, [items, config.scoring, config.getItemId, lastValidWeights]);
 
+  // Resolve the active layer against the registered defs (initial pick, or fallback for an unknown id).
+  useEffect(() => {
+    const store = useShellStore.getState();
+    const resolved = resolveActiveLayerId(config.layers, store.activeLayerId);
+    if (resolved !== store.activeLayerId) store.setActiveLayer(resolved);
+  }, [config.layers]);
+
   // Mount layers on every style load (initial and after a theme switch).
   const latestMount = useRef({ results, layerRegistry });
   latestMount.current = { results, layerRegistry };
@@ -119,6 +127,9 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
     const mountAll = (): void => {
       const { results: current, layerRegistry: registry } = latestMount.current;
       for (const r of current) registry.mount(map, r.adapterId, r.data);
+      // Same synchronous handler, so no frame shows the visibleByDefault visibility.
+      const activeId = resolveActiveLayerId(registry.list(), useShellStore.getState().activeLayerId);
+      applyActiveLayer(map, registry, activeId);
     };
     map.on('style.load', mountAll);
     if (map.isStyleLoaded()) mountAll();
@@ -126,6 +137,12 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
       map.off('style.load', mountAll);
     };
   }, [map, results, layerRegistry]);
+
+  // Apply a picked layer. If the style is still loading, the next mountAll applies it.
+  useEffect(() => {
+    if (map === null || !map.isStyleLoaded()) return;
+    applyActiveLayer(map, layerRegistry, resolveActiveLayerId(layerRegistry.list(), activeLayerId));
+  }, [map, activeLayerId, layerRegistry]);
 
   // Push scores to runtime-value layers (throttled; other layer types are untouched).
   const pushThrottles = useRef<RuntimePushThrottles>(new Map());

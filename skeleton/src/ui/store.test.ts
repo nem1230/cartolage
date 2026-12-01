@@ -11,6 +11,7 @@ beforeEach(() => {
     selectedId: null,
     hoveredId: null,
     theme: 'light',
+    activeLayerId: null,
   });
 });
 
@@ -65,5 +66,27 @@ describe('useShellStore', () => {
     useShellStore.getState().hover(null);
     expect(useShellStore.getState().selectedId).toBeNull();
     expect(useShellStore.getState().hoveredId).toBeNull();
+  });
+
+  it('setActiveLayer stores and clears the id without touching weights, selection, or theme', () => {
+    useShellStore.getState().resetWeights(defaults);
+    useShellStore.getState().select('s');
+    useShellStore.getState().setTheme('night');
+    const before = useShellStore.getState();
+    const snapshot = {
+      weights: before.weights,
+      lastValidWeights: before.lastValidWeights,
+      zeroWeights: before.zeroWeights,
+      selectedId: before.selectedId,
+      theme: before.theme,
+    };
+
+    useShellStore.getState().setActiveLayer('x');
+    expect(useShellStore.getState().activeLayerId).toBe('x');
+    expect(useShellStore.getState()).toMatchObject(snapshot);
+
+    useShellStore.getState().setActiveLayer(null);
+    expect(useShellStore.getState().activeLayerId).toBeNull();
+    expect(useShellStore.getState()).toMatchObject(snapshot);
   });
 });
