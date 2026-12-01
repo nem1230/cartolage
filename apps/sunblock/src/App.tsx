@@ -1,11 +1,8 @@
-import { MapShell, type LngLat } from '@cartolage/skeleton'
-
-const PHOENIX_CENTER: LngLat = [-112.0740, 33.4484]
+import { AppShell } from '@cartolage/skeleton'
+import { config } from './config'
 
 function App() {
-  return (
-    <MapShell center={PHOENIX_CENTER} zoom={10} theme="light" attributions={[]} />
-  )
+  return <AppShell config={config} />
 }
 
 export default App

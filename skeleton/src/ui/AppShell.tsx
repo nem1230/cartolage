@@ -9,6 +9,8 @@ import { createLayerRegistry } from '../layers/index';
 import { MapShell } from '../map/index';
 import { defaultWeights, scoreItems, ZeroWeightsError } from '../scoring/index';
 import type { ScoredItem } from '../scoring/index';
+import { pushRuntimeValues } from './runtime-push';
+import type { RuntimePushThrottles } from './runtime-push';
 import { SidePanel } from './SidePanel';
 import { useShellStore } from './store';
 import { applyTokens, lightTokens, mergeTokens, nightMapTokens } from './tokens';
@@ -124,6 +126,20 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
       map.off('style.load', mountAll);
     };
   }, [map, results, layerRegistry]);
+
+  // Push scores to runtime-value layers (throttled; other layer types are untouched).
+  const pushThrottles = useRef<RuntimePushThrottles>(new Map());
+  useEffect(() => {
+    if (map === null) return;
+    pushRuntimeValues(config.layers, ranking, layerRegistry, map, pushThrottles.current);
+  }, [map, ranking, config.layers, layerRegistry]);
+  useEffect(() => {
+    const table = pushThrottles.current;
+    return () => {
+      for (const t of table.values()) t.cancel();
+      table.clear();
+    };
+  }, []);
 
   const handleSelect = useCallback((id: string | number) => select(String(id)), [select]);
   const handleHover = useCallback(

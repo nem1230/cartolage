@@ -11,22 +11,22 @@ function importSpecifiers(code: string): string[] {
   return specs
 }
 
-describe('Sunblock App.tsx smoke', () => {
-  // Validates Req 10.1, 10.2, 10.4
-  it('imports only from @cartolage/skeleton (and react)', () => {
+describe('Sunblock App.tsx', () => {
+  // Validates Req 12.2, 12.3, 12.4
+  it('imports only from @cartolage/skeleton, react, and ./config', () => {
     const specs = importSpecifiers(source)
     expect(specs).toContain('@cartolage/skeleton')
-    for (const s of specs) expect(['@cartolage/skeleton', 'react']).toContain(s)
+    expect(specs).toContain('./config')
+    for (const s of specs) expect(['@cartolage/skeleton', 'react', './config']).toContain(s)
   })
 
-  it('contains the Phoenix LngLat [-112.0740, 33.4484]', () => {
-    expect(source).toMatch(/\[\s*-112\.0740?\s*,\s*33\.4484\s*\]/)
+  it('renders AppShell with the config', () => {
+    expect(source).toMatch(/import\s*\{[^}]*\bAppShell\b[^}]*\}\s*from\s*'@cartolage\/skeleton'/)
+    expect(source).toMatch(/<AppShell\s+config=\{config\}\s*\/>/)
   })
 
-  it('has no scoring, layer, data, or defineApp usage', () => {
-    expect(source).not.toMatch(/defineApp/)
-    expect(source).not.toMatch(/scor(e|ing)/i)
-    expect(source).not.toMatch(/\blayers?\b/i)
-    expect(source).not.toMatch(/adapter|geojson|fetch\(|\/data\//i)
+  it('contains no Skeleton deep-path imports', () => {
+    expect(source).not.toMatch(/skeleton\/src/)
+    expect(source).not.toMatch(/@cartolage\/skeleton\//)
   })
 })

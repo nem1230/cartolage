@@ -1,11 +1,12 @@
 export type { LayerType, LayerDef, LegendClass, Legend } from './types';
 export { DuplicateLayerError } from './types';
-export type { LayerRegistry } from './registry';
+export type { LayerRegistry, RuntimeValues } from './registry';
 export { createLayerRegistry } from './registry';
-export type { Breaks, MaybeNumber } from './legend';
+export type { Breaks, MaybeNumber, LegendClassIndex } from './legend';
 export {
   buildLegend,
   computeBreaks,
+  scoreToLegendClass,
   isFiniteValue,
   DEFAULT_LEGEND_CLASSES,
   NO_DATA_LABEL,

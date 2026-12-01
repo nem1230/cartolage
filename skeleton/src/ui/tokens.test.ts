@@ -39,6 +39,17 @@ describe.each(themes)('%s theme tokens', (_name, tokens) => {
     }
   });
 
+  it('defines five distinct palettes with equal step counts', () => {
+    const names = ['viridis', 'magma', 'blues', 'cividis', 'oranges'] as const;
+    expect(Object.keys(tokens.palettes).sort()).toEqual([...names].sort());
+    for (const n of names) {
+      expect(tokens.palettes[n]).toHaveLength(5);
+      for (const c of tokens.palettes[n]) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+    const joined = names.map((n) => tokens.palettes[n].join(','));
+    expect(new Set(joined).size).toBe(names.length);
+  });
+
   it('carries the positron and dark basemap URLs (Req 9.2, 3.7)', () => {
     expect(tokens.basemap.lightStyleUrl).toBe('https://tiles.openfreemap.org/styles/positron');
     expect(tokens.basemap.nightStyleUrl).toBe('https://tiles.openfreemap.org/styles/dark');

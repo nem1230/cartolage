@@ -14,7 +14,7 @@ const tokensArb: fc.Arbitrary<DesignTokens> = fc.record({
   spacing: fc.record({ xs: str, sm: str, md: str, lg: str, xl: str }),
   type: fc.record({ sm: typeStep, md: typeStep, lg: typeStep, xl: typeStep }),
   radius: fc.record({ sm: str, md: str, lg: str }),
-  palettes: fc.record({ viridis: palette, magma: palette, blues: palette }),
+  palettes: fc.record({ viridis: palette, magma: palette, blues: palette, cividis: palette, oranges: palette }),
   basemap: fc.record({ lightStyleUrl: str, nightStyleUrl: str }),
 });
 
@@ -39,7 +39,7 @@ const overrideArb: fc.Arbitrary<DeepPartial<DesignTokens>> = fc.record(
       { requiredKeys: [] },
     ),
     radius: partial({ sm: str, md: str, lg: str }),
-    palettes: partial({ viridis: palette, magma: palette, blues: palette }),
+    palettes: partial({ viridis: palette, magma: palette, blues: palette, cividis: palette, oranges: palette }),
     basemap: partial({ lightStyleUrl: str, nightStyleUrl: str }),
   },
   { requiredKeys: [] },

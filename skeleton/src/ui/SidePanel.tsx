@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { DataMode } from '../adapters/index';
+import { resolveItemLabel } from '../config/item-label';
 import type { AppConfig } from '../config/types';
 import { defaultWeights } from '../scoring/index';
 import type { ScoredItem } from '../scoring/index';
@@ -31,7 +32,7 @@ export function SidePanel<F>({ config, items, dataMode }: SidePanelProps<F>): Re
   const defaults = defaultWeights(config.scoring);
   const factors = config.scoring.factors.map((f) => ({ id: f.id, label: f.label }));
   const selected = items.find((it) => it.id === selectedId) ?? null;
-  const getLabel = (item: F): string => config.getItemId(item);
+  const getLabel = resolveItemLabel(config);
 
   const panels = Object.entries(config.panels ?? {});
 

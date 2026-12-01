@@ -42,6 +42,24 @@ export function computeBreaks(values: readonly MaybeNumber[], classes: number): 
   return { min, max, edges, classCount };
 }
 
+export type LegendClassIndex = number | 'no-data';
+
+/**
+ * Classifies one score against fixed breaks: class 0 at or below the first break,
+ * the last class at or above the last break, the matching class otherwise, and
+ * 'no-data' for a non-finite score (NaN, +/-Infinity). Paint logic and legend
+ * rendering both call this, so they cannot disagree.
+ */
+export function scoreToLegendClass(score: number, breaks: Breaks): LegendClassIndex {
+  if (!Number.isFinite(score)) return 'no-data';
+  if (score <= breaks.min) return 0;
+  if (score >= breaks.max) return breaks.classCount - 1;
+  for (let i = 0; i < breaks.classCount; i++) {
+    if (score < (breaks.edges[i + 1] as number)) return i;
+  }
+  return breaks.classCount - 1;
+}
+
 export function buildLegend(
   def: LayerDef,
   values: readonly MaybeNumber[],

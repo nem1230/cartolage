@@ -21,6 +21,8 @@ export interface AppConfig<F> {
   layers: LayerDef[];
   scoring: ScoringModel<F>;
   getItemId: (item: F) => string;
+  /** Human-readable label for an item. Defaults to `getItemId`. */
+  getItemLabel?: (item: F) => string;
   toItem: (feature: GeoJSON.Feature) => F;
   collection: { bucketLabels: string[] };
   demoBannerText: string;

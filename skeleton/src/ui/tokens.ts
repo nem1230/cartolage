@@ -14,7 +14,7 @@ export type ColorRole =
   | 'danger'
   | 'noData';
 
-export type PaletteName = 'viridis' | 'magma' | 'blues';
+export type PaletteName = 'viridis' | 'magma' | 'blues' | 'cividis' | 'oranges';
 
 export interface DesignTokens {
   color: Record<ColorRole, string>;
@@ -44,6 +44,9 @@ const SHARED = {
     viridis: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
     magma: ['#000004', '#51127c', '#b73779', '#fc8961', '#fcfdbf'],
     blues: ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'],
+    // cividis (color-vision-deficiency optimized) and ColorBrewer Oranges.
+    cividis: ['#00204d', '#31446b', '#7c7b78', '#bcaf6f', '#ffea46'],
+    oranges: ['#feedde', '#fdbe85', '#fd8d3c', '#e6550d', '#a63603'],
   },
 } as const;
 

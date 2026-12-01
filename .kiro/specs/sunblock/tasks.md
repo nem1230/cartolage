@@ -1,0 +1,250 @@
+# Implementation Plan: sunblock
+
+## Overview
+
+Build Sunblock (`apps/sunblock`) on `@cartolage/skeleton`. Order: workspace dependencies and the missing source row, then the additive generic Skeleton changes (palettes, `getItemLabel`, Runtime_Value_Layer with `scoreToLegendClass`, the AppShell Throttled_Push_Hook), then the offline data-build script (`data/pipelines/sunblock/build.mjs`, written but never run against live services), then the Sunblock-only code (recommendation engine, adapter and scoring model, panels), then `config.ts`/`App.tsx` wiring, and last the final verification and report.
+
+Conventions that apply to every task:
+- Run `pnpm typecheck` and `pnpm test` from the repo root (Vitest single run, never watch) before marking a task done.
+- The agent never runs `build.mjs` against live services and never calls maps.phoenix.gov, developer.nrel.gov, or Tripadvisor. Tests use mocked `fetch` and invented sample data only.
+- Skeleton changes are additive and use generic names only (no tract, canopy, solar, income, or recommendation vocabulary, including in Skeleton test files). `skeleton/src/boundary.test.ts` must keep passing.
+- Sunblock imports Skeleton code only from `@cartolage/skeleton`. Sunblock-specific generators live beside Sunblock tests, not in `skeleton/src/testing/`.
+- Skeleton code uses no enums and no constructor parameter properties, and uses `import type` for type-only imports (`erasableSyntaxOnly`, `verbatimModuleSyntax`).
+- Property tests carry the tag comment `// Feature: sunblock, Property N: <title>`, use `numRuns: 200`, and are named `*.property.test.ts`. A failing property is investigated, never deleted or weakened.
+- Coordinates are `[lng, lat]`. No dependencies beyond those named in task 1.1.
+- Do not create summary or report markdown files. The final report is printed in the chat (task 12).
+
+## Tasks
+
+- [x] 1. Workspace dependencies and data sources
+  - [x] 1.1 Add the dependencies
+    - Add `@turf/boolean-point-in-polygon` and `@turf/point-on-feature` to the root `package.json` `devDependencies` (the build script is a root-level Node script), with the suggested range `^7.4.0`, matching the installed `@turf/distance` 7.4.0. Do not add `@turf/centroid`.
+    - Add `@dnd-kit/core`, `@dnd-kit/sortable`, and `@dnd-kit/utilities` to `apps/sunblock/package.json` `dependencies`. Add nothing else.
+    - Run `pnpm install` from the repo root (the two Turf packages are not installed yet). Then confirm the named imports `import { pointOnFeature } from '@turf/point-on-feature'` and `import { booleanPointInPolygon } from '@turf/boolean-point-in-polygon'` resolve and compile (for example a throwaway import check, or the first test that imports `build.mjs` in task 6.3); adjust the import form only if it does not resolve.
+    - _Requirements: 12.6, 10.5, 2.2_
+
+  - [x] 1.2 Update `data/SOURCES.md`
+    - The Shade Study layers (1, 2, 4, 5) and NREL PVWatts v8 already have rows; do not duplicate them.
+    - Add a row to the Sunblock table for the Phoenix Tree and Shade Master Plan citywide canopy goal (25%), used as `Target_Canopy_Percentage`: URL of the plan, license/terms stated as unverified if not confirmed, status ⚠️, and the note that it is an assumed citywide target, not a per-tract measurement. Leave the Retrieval log for the human operator.
+    - Minimal wording correction to the existing Shade Study row in `data/SOURCES.md` (this task's file, so within scope): it currently says "2 SFR parcels". Change that to the single-family-residential share percentage field `NEW_SFABVE` (interpreted; undocumented by the city), and replace the single "Field: `TREE_PCT_N`" note with the real field names `TREE_PCT_N` (layer 1), `NEW_SFABVE` (layer 2), `QMINORITY` (layer 4), and `PERCAP` (layer 5). Change nothing else in that row.
+    - _Requirements: 2.3, 4.6, 7.5, 11.3, 11.9_
+
+- [x] 2. Skeleton: palettes and optional item label
+  - [x] 2.1 Add the `cividis` and `oranges` palettes
+    - In `skeleton/src/ui/tokens.ts`: extend `PaletteName` with `'cividis' | 'oranges'` and add two five-step, color-blind-safe sequential ramps to the shared palettes. No other token changes.
+    - Update `skeleton/src/ui/tokens.test.ts`: all five palettes (`viridis`, `magma`, `blues`, `cividis`, `oranges`) exist in both themes, have equal step counts, and are pairwise distinct.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 6.3, 12.7_
+
+  - [x] 2.2 Add the optional `AppConfig.getItemLabel`
+    - In `skeleton/src/config/types.ts` add `getItemLabel?: (item: F) => string` (documented: human-readable label, defaults to `getItemId`). Add a one-line pure helper `resolveItemLabel(config)` in `skeleton/src/config/` that returns `config.getItemLabel ?? config.getItemId`, export it from `config/index.ts`, and use it in `skeleton/src/ui/SidePanel.tsx` for the `getLabel` passed to `RankedList` and `WhyPanel`. `defineApp()` validation is unchanged.
+    - Add `skeleton/src/config/item-label.test.ts` (invented items): the override is used when present, `getItemId` otherwise, and `defineApp` accepts configs with and without the option.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 5.10, 12.7_
+
+- [x] 3. Skeleton: Runtime_Value_Layer and `scoreToLegendClass`
+  - [x] 3.1 Add the types and `scoreToLegendClass`
+    - `skeleton/src/layers/types.ts`: add `'runtime-value'` to `LayerType` and an optional `LayerDef.range?: { min: number; max: number }`.
+    - `skeleton/src/layers/legend.ts`: add `LegendClassIndex = number | 'no-data'` and `scoreToLegendClass(score, breaks)`: `'no-data'` for non-finite scores, class `0` for a score at or below `breaks.min`, the last class for a score at or above `breaks.max`, otherwise the matching class. Reuse the existing `computeBreaks`; do not change it.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 13.1, 13.9, 13.11_
+
+  - [x] 3.2 Implement the runtime-value layer in the registry
+    - `skeleton/src/layers/registry.ts`: `register()` throws `RangeError` for a `runtime-value` def without `range` and caches `Breaks` per layer id (from `range` and the legend class count, via `computeBreaks([min, max], classCount)`).
+    - `mount()` for `runtime-value`: capture the integer top-level feature ids per source (feature ids that are not finite integers are skipped silently); add the source with no `promoteId`; add one layer with a static `step` color expression over `['coalesce', ['feature-state', 'class'], -1]` (base case is the no-data color). After adding the layer, re-apply any stored last values for that layer.
+    - Add `setRuntimeValues(map, layerId, values)` to `LayerRegistry`: values keyed by `String(id)`; for every captured integer id compute `scoreToLegendClass` (non-numbers count as `NaN`) and call `map.setFeatureState({ source, id }, { class })` with `-1` for `'no-data'`. Store the values per layer. Make no `addSource`, `removeSource`, `addLayer`, or `removeLayer` call.
+    - `legend()` for `runtime-value` builds from the cached breaks, ignores the data argument, and always includes the "No data" class, so it does not change with data or weights.
+    - Export `scoreToLegendClass`, `LegendClassIndex`, and the new types from `skeleton/src/layers/index.ts`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 4.9, 6.2, 6.6, 13.1, 13.2, 13.8, 13.9, 13.10, 13.11_
+
+  - [x] 3.3 Write property test RP-SB4: paint class equals legend class (required)
+    - File: `skeleton/src/layers/score-class.property.test.ts`, `numRuns: 200`, generic names only.
+    - **Property 4: Paint class and legend class always agree (RP-SB4)**
+    - For finite scores below, inside, and above a fixed `Breaks`, and for `NaN`, `+Infinity`, `-Infinity`: `scoreToLegendClass` returns an index in `[0, classCount)` for finite scores (lowest below the range, highest above it) and `'no-data'` otherwise. Also drive the registry's paint path through a recording stub map (no MapLibre, no rendering) and check the `class` written by `setRuntimeValues` equals the index `scoreToLegendClass` returns (`-1` for `'no-data'`), and that the legend's class at that index exists, with the "No data" class used exactly for `'no-data'`.
+    - **Validates: Requirements 13.1, 13.4, 13.9, 13.11**
+
+  - [x] 3.4 Write unit tests for the runtime-value layer
+    - File: `skeleton/src/layers/runtime-value.test.ts` (stub map, invented generic features).
+    - `setRuntimeValues` calls `setFeatureState` with the integer id; features with string, fractional, or missing ids are skipped without throwing; values supplied before `mount()` are applied at `mount()` and again after a second `mount()`; a missing or non-finite value lands in class `-1`; out-of-range finite values land in the lowest or highest class; the legend breaks and class colors are identical for different data arguments; `register()` without `range` throws.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 13.1, 13.8, 13.9, 13.10, 13.11, 4.9_
+
+  - [x] 3.5 Write unit test: no source or layer add/remove during updates
+    - File: `skeleton/src/layers/runtime-value-updates.test.ts`. A stub map records calls; after `mount()`, a sequence of `setRuntimeValues` calls produces zero `addSource`, `removeSource`, `addLayer`, and `removeLayer` calls.
+    - _Requirements: 13.2_
+
+- [x] 4. Skeleton: AppShell Throttled_Push_Hook
+  - [x] 4.1 Implement the throttled push and wire it into `AppShell`
+    - Create `skeleton/src/ui/runtime-push.ts` (not exported from `ui/index.ts`) with the private `createLeadingTrailingThrottle(fn, ms)` (leading call when idle, otherwise exactly one trailing call with the latest arguments no later than `ms` after the last applied call) and a small pure helper that, given the layer defs, the ranking, a registry, a map, and a throttle table, pushes `{ [item.id]: score }` to every `runtime-value` layer only.
+    - In `skeleton/src/ui/AppShell.tsx` add the effect that calls the helper with a 100 ms throttle whenever `map`, `ranking`, or the layer list changes. Do not touch layers of any other type. The existing `ZeroWeightsError` fallback to the last ranking stays as is, so a failed recompute leaves the last pushed values in place.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 13.3, 13.5, 13.6, 13.7, 13.10, 13.12, 6.2_
+
+  - [x] 4.2 Write fake-timer tests for the throttle
+    - File: `skeleton/src/ui/runtime-push.test.ts` (Vitest fake timers). Two applied calls are never less than 100 ms apart, and the final value of a burst is applied no later than 100 ms after the last change.
+    - _Requirements: 13.6, 13.7_
+
+  - [x] 4.3 Write unit test: only runtime-value layers are updated
+    - File: `skeleton/src/ui/runtime-push-layers.test.ts`. With a mixed list of layer defs and a stub registry, the push helper calls `setRuntimeValues` only for `runtime-value` layer ids and makes zero calls for the others.
+    - _Requirements: 13.5_
+
+- [x] 5. Checkpoint - Skeleton changes
+  - Run `pnpm typecheck` and `pnpm test` from the repo root. Confirm `skeleton/src/boundary.test.ts` and the pre-existing Skeleton tests pass. Ensure all tests pass, ask the user if questions arise.
+
+- [x] 6. Build script: field discovery, query, and join
+  - [x] 6.1 Create `data/pipelines/sunblock/build.mjs` with discovery and query functions
+    - ESM, Node only, outside every tsconfig. Export `TARGET_CANOPY_PERCENTAGE = 25` (comment: Phoenix Tree and Shade Master Plan citywide goal), `ASSUMPTIONS` (`canopyShadeFactor: 0.5` only; no roof-area or panel-density value), `MISSING_LAYER2_RULE`, `FIELD_MAP`, and the MapServer base URL.
+    - `FIELD_MAP` at the top of the file holds every expected field name by layer, with the real Shade Study values: layer 1 `canopyPct: 'TREE_PCT_N'`; layer 2 `sfrSharePct: 'NEW_SFABVE'`; layer 4 `bipocPct: 'QMINORITY'`; layer 5 `incomePerCapita: 'PERCAP'`; and `tractId: null` for every layer (no shared id field exists). Layer 1 `OBJECTID` is read directly. Validation fails fast with the field listing for every layer whenever a named field is missing.
+    - Export `buildFieldsUrl`, `buildQueryUrl`, `discoverLayerFields`, `validateFieldMap`, `queryLayerFeatures` (each network function takes `fetchImpl = fetch`), and error classes (`MissingFieldError`, `ExceededTransferLimitError`, request-failure error naming layer id, request type, and reason).
+    - Add a guarded `main()` stub invoked only when the file is run directly, so importing the module never runs it. The agent does not run it.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.6, 1.7_
+
+  - [x] 6.2 Add the join function
+    - In `build.mjs` export one function, `joinByPointInPolygon(layer1Features, joinedFeatures)`, using `pointOnFeature` from `@turf/point-on-feature` and `booleanPointInPolygon` from `@turf/boolean-point-in-polygon`. For each joined feature: a null or missing geometry is counted as unmatched without calling `pointOnFeature`; otherwise the matched Tract is the first layer 1 feature, in layer 1 array order, whose polygon or MultiPolygon contains the representative point (boundary counts as inside); no match is counted as unmatched. If several features of one layer match the same Tract, the first in that layer's response order is used.
+    - Return `{ byTractIndex, excludedCount, objectIdAgreement }`, where `objectIdAgreement` counts matches whose joined `OBJECTID` equals the matched layer 1 `OBJECTID` (a diagnostic; a disagreement never stops the build). There is no shared-id detection and no centroid join.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 2.2, 2.4, 2.5_
+
+  - [x] 6.3 Write example tests for discovery, query, and join
+    - File: `data/pipelines/sunblock/build-fields.test.ts` with a mocked `fetchImpl` and invented layer responses; no network call.
+    - Cover: URL shapes (`?f=pjson`, `query?where=1%3D1&outFields=*&outSR=4326&f=geojson`); a missing FIELD_MAP field stops before any feature query and the error lists every layer's field names (include `NEW_SFABVE` missing on layer 2: nothing is defaulted to 0); network error, non-2xx, and invalid JSON each name layer id and request type; `exceededTransferLimit` names the layer.
+    - Cover `joinByPointInPolygon` with tiny invented square polygons: a feature whose representative point is inside a layer 1 polygon matches it; a Polygon and a MultiPolygon layer 1 feature both match (a point in either MultiPolygon member); a point on the shared edge of two layer 1 polygons resolves to the earlier one in layer 1 order (first match wins); a point inside a hole does not match that polygon; a feature outside every polygon is counted once in `excludedCount`; a null-geometry feature is counted as unmatched; `objectIdAgreement` counts only matches with equal `OBJECTID` and does not stop the join when some differ.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 2.2, 2.3, 2.4, 2.5_
+
+- [x] 7. Build script: solar formula, validation, ids, outputs
+  - [x] 7.1 Implement the formula, validation, id assignment, PVWatts call, and `main()`
+    - In `build.mjs` export `computeSolarOpportunity({ sfrSharePct, canopyFraction, canopyShadeFactor })` (= `sfrSharePct × (1 − canopyShadeFactor × canopyFraction)`, a relative 0-100 index; not an energy estimate), `clampPercent`, `buildTracts` (one record per layer-1 polygon with `tract_id = String(OBJECTID)`; `sfr_share_pct` read from the layer-2 join, `0` when a tract has no joined layer-2 feature; canopy, % people of color, and `sfr_share_pct` clamped before the formula runs; sums the excluded-feature and `objectIdAgreement` counts over layers 2, 4, and 5; a tract with no joined layer 4 or 5 feature gets `undefined`, which `validateNoNaN` catches), `validateNoNaN`, `validateNoDuplicateIds`, `assignFeatureIds` (first requires every `tract_id` to be a canonical base-10 integer string, otherwise throws `InvalidObjectIdError` naming the value; then sorts a copy numerically by `Number(tract_id)`, never by string or locale comparison; ids `1..N`; original id kept as `tract_id`), `validateFeatureIds` (throws `InvalidFeatureIdError` unless every id is a unique positive integer), `buildManifest`, and `fetchPvwatts` (one call with the fixed Phoenix parameters; key from `NREL_API_KEY`, else `DEMO_KEY`; returns `kWhPerKw`; any failure throws).
+    - `buildManifest` writes the sources (URL and retrieval date for layers 1, 2, 4, 5 and PVWatts), `assumptions.canopyShadeFactor` (0.5), `assumptions.targetCanopyPercentage` (`{ value: 25, source }`), `assumptions.kWhPerKw` (`{ value, unit }`, context only; never used in the Solar_Opportunity formula), `tractCount`, `excludedFeatureCount`, `joinObjectIdAgreement`, and `missingLayer2Rule`. It records no roof-area or panel-density value.
+    - Implement `main(deps)` with injectable `fetchImpl`, file writer, env, and clock so tests can run it without network or disk. Follow the design's orchestration order: discover, validate, query, join (`joinByPointInPolygon` for layers 2, 4, 5), PVWatts, formula and clamp, NaN and duplicate checks, assign and validate ids, then write `apps/sunblock/public/data/tracts.geojson` (top-level integer `id`, property `tract_id`, `[lng, lat]` geometry untouched) and `manifest.json` only after every check passes. On any failure exit non-zero and write neither file.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 2.1, 2.3, 2.4, 2.5, 3.1, 3.2, 3.3, 3.4, 3.7, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
+
+  - [x] 7.2 Write property test RP-SB1: solar opportunity stays between 0 and 100 (required)
+    - File: `data/pipelines/sunblock/solar-bounds.property.test.ts`, `numRuns: 200`.
+    - **Property 1: Solar opportunity stays between 0 and 100 inclusive (RP-SB1)**
+    - Targets `computeSolarOpportunity` with `sfrSharePct` in `[0, 100]`, `canopyFraction` in `[0, 1]`, and `canopyShadeFactor` 0.5: the result is `>= 0` and `<= 100`.
+    - **Validates: Requirements 3.5**
+
+  - [x] 7.3 Write property test RP-SB2: solar opportunity does not increase with canopy (required)
+    - File: `data/pipelines/sunblock/solar-canopy.property.test.ts`, `numRuns: 200`.
+    - **Property 2: Solar opportunity is non-increasing in canopy (RP-SB2)**
+    - For canopy fractions `a <= b` in `[0, 1]` and a fixed `sfrSharePct` in `[0, 100]`, the value at `b` is `<=` the value at `a`.
+    - **Validates: Requirements 3.6**
+
+  - [x] 7.4 Write example tests for the formula, validation, ids, and `main()`
+    - File: `data/pipelines/sunblock/build-outputs.test.ts` (mocked `fetchImpl`, in-memory writer, invented tracts).
+    - Cover: the worked solar-formula number (`sfrSharePct` 60, `canopyFraction` 0.2, `canopyShadeFactor` 0.5 gives 54); `clampPercent` at both boundaries and outside them, and an out-of-range `sfr_share_pct` (for example 140) is clamped to 100 before the formula runs; `buildTracts` gives `sfr_share_pct` 0 for a tract with no layer-2 feature and sums the excluded and `objectIdAgreement` counts; a tract with no layer 4 or 5 data stops the run through `validateNoNaN`; NaN and duplicate tract ids stop the run and name the tract and field or the id; `assignFeatureIds` on shuffled input gives `1..N` in ascending numeric order (for example `"9"`, `"10"`, `"100"` get ids 1, 2, 3, where string order would differ); `assignFeatureIds` throws `InvalidObjectIdError` naming the value for `"abc"`, `""`, `"1.5"`, and `"07"`; `validateFeatureIds` throws for duplicate, zero, negative, fractional, and non-numeric ids; a failed PVWatts call writes nothing; the manifest contains the sources, `assumptions.canopyShadeFactor`, `assumptions.targetCanopyPercentage` with its source, `assumptions.kWhPerKw` with `value` and `unit`, `tractCount`, `excludedFeatureCount`, `joinObjectIdAgreement`, and `missingLayer2Rule`; written coordinates are unchanged `[lng, lat]`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 2.3, 2.4, 2.5, 3.2, 3.4, 3.7, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
+
+- [x] 8. Sunblock: recommendation engine
+  - [x] 8.1 Implement `apps/sunblock/src/recommendation/`
+    - `canopy-gap.ts`: export `TARGET_CANOPY_PERCENTAGE = 25` (same value as the build script) and `canopyGapOf(canopyPct) = max(0, target − canopyPct)`. This is the only definition; the scoring factor and the engine both import it.
+    - `recommend.ts`: export `RecommendationType`, `median` (odd count: middle value; even count: mean of the two middle values), `classifyTract`, `reasonFor` (at most 200 characters, no `\r` or `\n`, names Canopy_Gap, Solar_Opportunity, and at/above or below the median for each), and `recommendFor(tracts)` returning a map keyed by item id with medians computed once over all tracts. No Skeleton imports beyond types.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 7.3, 8.1, 8.2, 8.3, 8.4, 8.5, 8.7, 8.8_
+
+  - [x] 8.2 Write property test RP-SB3: exactly one recommendation per tract (required)
+    - File: `apps/sunblock/src/recommendation/recommend.property.test.ts`, `numRuns: 200`; the tract generator lives in this folder (invented data).
+    - **Property 3: Every tract gets exactly one recommendation (RP-SB3)**
+    - For any non-empty list of tracts, `recommendFor` returns exactly one entry per tract, each one of the five `RecommendationType` values, consistent with that tract's own values and the medians of the same list.
+    - **Validates: Requirements 8.1, 8.2, 8.3, 8.4, 8.5, 8.6**
+
+  - [x] 8.3 Write example tests for the recommendation branches
+    - File: `apps/sunblock/src/recommendation/recommend.test.ts`. One example per branch including the `canopyGap === 0` boundary and values equal to the median; `median` for odd and even counts; `reasonFor` length, no line breaks, and content.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.7_
+
+- [x] 9. Sunblock: tract item, adapter, and scoring model
+  - [x] 9.1 Implement the tract item, scoring model, and adapter
+    - `apps/sunblock/src/adapters/tract-item.ts`: `TractProperties` (`tract_id`, `canopy_pct`, `income_per_capita`, `bipoc_pct`, `sfr_share_pct`, `solar_opportunity`, plus the optional `priority_score`, `recommendation_type`, `recommendation_reason`; no parcel count), `TractItem` (`id: string`), `toTractItem(feature)` (`id = String(feature.id)`), and `tractLabel(item) = "Tract area {tract_id}"` (for example "Tract area 17").
+    - `apps/sunblock/src/scoring-model.ts` (a separate module so the adapter and its tests can import it without pulling in the panels): the four-factor `ScoringModel<TractItem>` (income `lower-is-better`; % people of color with the label "% people of color (city 'minority' field)", reading `bipoc_pct`; Canopy_Gap; and `solar_opportunity` labeled as a relative 0-100 index, all three `higher-is-better`; all `minmax`; default weight 1 each; the Canopy_Gap extractor returns `null` when `canopy_pct` is missing and otherwise uses `canopyGapOf`). `config.ts` (task 11) imports it.
+    - `apps/sunblock/src/adapters/sunblock-adapter.ts`: `createSunblockAdapter(model)` returns a fixture-only `DataAdapter` (no `fetch`; `dataMode: 'live'`; attribution naming the City of Phoenix Office of Heat Response and Mitigation and NREL). `fixture()` loads `/data/tracts.geojson`, scores every tract with the Scoring_Engine under default weights, runs `recommendFor`, and attaches `priority_score`, `recommendation_type`, and `recommendation_reason`. It never assigns `feature.id`, does not catch fetch or JSON errors, and returns no partial collection.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.7, 5.8, 5.9, 5.10, 7.1, 7.2, 7.3, 7.4_
+
+  - [x] 9.2 Write tests for the adapter, item, and scoring model
+    - File: `apps/sunblock/src/adapters/sunblock-adapter.test.ts` (stub global `fetch` with a small invented tract FeatureCollection; no network).
+    - Cover: `runAdapterContract` passes; every returned feature has a finite `priority_score` and exactly one `recommendation_type` and `recommendation_reason`; `feature.id` values are unchanged; `toTractItem(f).id === String(f.id)` and `tractLabel` gives "Tract area {tract_id}"; the adapter has no `fetch` field and declares `dataMode: 'live'`; `fixture()` rejects on a failed request and on invalid JSON; the scoring model has exactly four factors with the stated directions, `minmax`, and positive default weights, and the % people of color factor carries the label "% people of color (city 'minority' field)"; a missing `canopy_pct` yields `null` for the Canopy_Gap factor.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 7.1, 7.2, 7.4_
+
+- [x] 10. Sunblock: panels
+  - [x] 10.1 Implement `RecommendationPanel`
+    - `apps/sunblock/src/panels/RecommendationPanel.tsx`: with no selection, a message asking the user to select a tract; otherwise the selected tract's `recommendation_type` and `recommendation_reason` under its "Tract area {tract_id}" label. Typed as `PanelProps<TractItem>`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 9.1, 9.2, 9.3, 5.10_
+
+  - [x] 10.2 Implement `ShortlistPanel` and its CSV helper
+    - `apps/sunblock/src/panels/shortlist-csv.ts`: a pure `buildShortlistCsv(collection, items, attribution)` that calls the Skeleton `exportCsv` with extra columns in this order: `tract_id`, `label`, `priority_score`, `rank`, `recommendation_type`, `phase`. `priority_score` and `rank` come from the live `ScoredItem[]` passed in (current weights at export time, rank 1 = highest score), never from the adapter's `priority_score`; `phase` looks up the bucket label by item id.
+    - `apps/sunblock/src/panels/ShortlistPanel.tsx`: owns a `Collection<TractItem>` built with `createCollection` with buckets "Phase 1", "Phase 2", "Phase 3". Add (selected tract, chosen phase) via `addItem`, shown as an inline error when the tract is already present; remove via `removeItem`; reorder and move via `moveItem` using `@dnd-kit` with `KeyboardSensor` and `PointerSensor`, plus keyboard-operable add, remove, and move controls. "Export CSV" downloads the file from `buildShortlistCsv`. Items show `tractLabel`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7_
+
+  - [x] 10.3 Implement `AboutDrawer` and its manifest helper
+    - `apps/sunblock/src/panels/about-facts.ts`: a pure function that turns a manifest (or `null`) into display rows: per-layer URL and retrieval date (layers 1, 2, 4, 5 and PVWatts), the canopy shading factor (`assumptions.canopyShadeFactor`), the assumed target canopy with its source, and the citywide-context line "each kW of rooftop panels produces about N kWh per year in Phoenix" built from `assumptions.kWhPerKw` (N rounded for display). There is no roof-area row and no panel-density row. Any missing value shows `unavailable` for that row only.
+    - `apps/sunblock/src/panels/AboutDrawer.tsx`: an open/close toggle; fetches `/data/manifest.json` once; renders the rows (target shown as "assumed target canopy: 25%"), the default weight and label of each of the four scoring factors, and the fixed disclosures: no stated open license on the Shade Study layers, canopy derived from Google Environmental Insights Explorer 2022, no margins of error, all figures are modeled estimates, tree and shade investment can raise property values and contribute to displacement, and the names (only) of at least two anti-displacement concepts (community land trusts, renter protections). Three further disclosures: `NEW_SFABVE` is interpreted as the single-family residential share and the City of Phoenix does not document the field; the areas are the City's tract polygons without Census tract numbers; the solar figure is a relative 0-100 index, not an energy estimate. Language is respectful and asset-based, with no causal claims.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7, 11.8, 11.9, 11.10, 11.11, 7.5_
+
+  - [x] 10.4 Write tests for the shortlist CSV, duplicate add, and About helper
+    - Files: `apps/sunblock/src/panels/shortlist-csv.test.ts` and `apps/sunblock/src/panels/about-facts.test.ts` (invented data).
+    - Cover: a CSV golden string with the `id`, `tract_id`, label ("Tract area {tract_id}"), current-weight score and rank, recommendation, phase, and the trailing attribution row; changing the passed ranking changes the exported score and rank; adding a duplicate through the Skeleton `addItem` returns an error and leaves the collection unchanged; a complete manifest yields the kWh_per_kW context line, the canopy shading factor, and the assumed target canopy rows, and no roof-area or panel-density row; a manifest missing one value (for example `kWhPerKw`) shows `unavailable` for that row only and the other rows still render; a `null` manifest gives `unavailable` rows without throwing.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 10.3, 10.7, 11.3, 11.4_
+
+- [x] 11. Sunblock: app config and wiring
+  - [x] 11.1 Write `apps/sunblock/src/config.ts`
+    - Export `PRIORITY_RANGE = { min: 0, max: 100 }` and the app config built with `defineApp<TractItem>`: Phoenix `initialCenter` `[-112.0740, 33.4484]` as `LngLat`; the Sunblock adapter; the scoring model from `scoring-model.ts`; `toItem: toTractItem`, `getItemId: (t) => t.id`, `getItemLabel: tractLabel`; collection bucket labels "Phase 1", "Phase 2", "Phase 3"; `demoBannerText`; `panels` with the three panels; no `promoteId` anywhere.
+    - Five layers sourced from the adapter, each with its own palette (`viridis`, `magma`, `blues`, `cividis`, `oranges`) and a legend title naming its metric: "Priority score" as a `runtime-value` layer with `range: PRIORITY_RANGE`; "Tree canopy percentage" (`canopy_pct`), "Per-capita income" (`income_per_capita`), "% people of color (city 'minority' field)" (`bipoc_pct`), and "Solar opportunity (relative 0-100 index)" (`solar_opportunity`) as `choropleth` layers, one distinct property each.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 4.9, 5.9, 5.10, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 9.1, 10.1, 11.1, 12.1, 12.3, 13.3, 13.10_
+
+  - [x] 11.2 Render the app and replace the smoke test
+    - Rewrite `apps/sunblock/src/App.tsx` to render `AppShell` with the config; remove the smoke-screen content. Import Skeleton code only from `@cartolage/skeleton`. Adjust `apps/sunblock/src/index.css` only as needed so the shell fills the viewport.
+    - Replace `apps/sunblock/src/App.test.ts` (it asserts the old smoke-screen contract and conflicts with the new `App.tsx`): assert `App.tsx` imports only from `@cartolage/skeleton`, `react`, and the local `./config`, renders `AppShell` with the config, and contains no Skeleton deep-path imports.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 12.2, 12.3, 12.4_
+
+  - [x] 11.3 Write config tests
+    - File: `apps/sunblock/src/config.test.ts`. Cover: the config passes `validateConfig` (every layer source matches an adapter id); five layers with distinct palettes and, for the four choropleths, distinct properties; the % people of color legend title is "% people of color (city 'minority' field)" and the solar legend title names a relative 0-100 index; the priority layer is `runtime-value` with `range` `{ min: 0, max: 100 }` and a legend that does not change when data changes; the four choropleths have no dependency on weights; `getItemId` returns `String(feature.id)` and `getItemLabel` returns "Tract area {tract_id}"; the config contains no `promoteId`.
+    - Run `pnpm typecheck` and `pnpm test` before marking done.
+    - _Requirements: 4.9, 5.9, 5.10, 6.1, 6.2, 6.3, 6.4, 6.6, 6.7, 12.1_
+
+- [x] 12. Final verification and report
+  - [x] 12.1 Run the full verification
+    - From the repo root run `pnpm typecheck`, `pnpm test` (single run), and `pnpm --filter sunblock build`. Confirm RP-SB1 to RP-SB4 all run and pass in the single test run, `skeleton/src/boundary.test.ts` passes, and the pre-existing Skeleton tests pass. Do not run `build.mjs` and do not start dev servers.
+    - Run `git diff --stat -- skeleton/` and keep the output for the report.
+    - _Requirements: 12.4, 12.5, 12.8, 12.9_
+
+  - [x] 12.2 Print the final report in the chat
+    - Do not create a markdown file. Report: what was built; how to run it (a human runs `NREL_API_KEY=<key> node data/pipelines/sunblock/build.mjs`, then `pnpm dev:sunblock`; if the city changes a field, edit `FIELD_MAP`, because the build prints every layer's fields on a missing field); anything incomplete (`tracts.geojson` and `manifest.json` are not generated by the agent, so the app shows its load-error state until the human runs the build; the manual checks in the Notes); every Skeleton change (Runtime_Value_Layer, `scoreToLegendClass`, `LegendClassIndex`, `runtime-value` type and `range`, `setRuntimeValues`, AppShell Throttled_Push_Hook with `runtime-push.ts`, `cividis` and `oranges` palettes, `getItemLabel` with `resolveItemLabel`); the output of `git diff --stat -- skeleton/`; and the one design deviation (the scoring model lives in `apps/sunblock/src/scoring-model.ts`, imported by `config.ts`).
+    - _Requirements: 12.7, 12.9_
+
+## Notes
+
+- Tasks marked with `*` are optional: 3.5 (Requirement 13.2 test), 4.2 (13.6 and 13.7 tests), and 4.3 (13.5 test). The behaviors they check are required and are implemented in tasks 3.2, 4.1, and 11.1.
+- The four required property tests are 3.3 (RP-SB4), 7.2 (RP-SB1), 7.3 (RP-SB2), and 8.2 (RP-SB3).
+- `build.mjs` is never executed by the agent. Its tests use mocked `fetch` and invented data. `FIELD_MAP` already holds the real Shade Study field names; the human operator runs the build, and edits `FIELD_MAP` only if the city changes a field (the build prints every layer's fields on a missing field).
+- Manual checks with no automated task: map rendering and live re-coloring while dragging sliders, keyboard operation of the shortlist drag and drop, and color contrast of the five palettes.
+- The Shade Study and PVWatts rows already exist in `data/SOURCES.md`; task 1.2 adds the Tree and Shade Master Plan target row and corrects the Shade Study row's "2 SFR parcels" wording and field names.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1.1", "1.2", "2.1", "2.2", "3.1", "8.1"] },
+    { "id": 1, "tasks": ["3.2", "6.1", "8.2", "8.3"] },
+    { "id": 2, "tasks": ["3.3", "3.4", "3.5", "4.1", "6.2", "9.1"] },
+    { "id": 3, "tasks": ["4.2", "4.3", "6.3", "7.1", "9.2", "10.1", "10.2", "10.3"] },
+    { "id": 4, "tasks": ["7.2", "7.3", "7.4", "10.4", "11.1"] },
+    { "id": 5, "tasks": ["11.2", "11.3"] },
+    { "id": 6, "tasks": ["12.1"] },
+    { "id": 7, "tasks": ["12.2"] }
+  ]
+}
+```

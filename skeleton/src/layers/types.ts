@@ -1,6 +1,6 @@
 import type { PaletteName } from '../ui/tokens';
 
-export type LayerType = 'choropleth' | 'points';
+export type LayerType = 'choropleth' | 'points' | 'runtime-value';
 
 export interface LayerDef {
   id: string;
@@ -14,6 +14,11 @@ export interface LayerDef {
   /** `classes` defaults to 5. */
   legend: { title: string; format?: (v: number) => string; classes?: number };
   visibleByDefault?: boolean;
+  /**
+   * Required when type is 'runtime-value'; ignored otherwise. Fixes the legend/paint
+   * scale independent of any loaded data, so it cannot shift as data or weights change.
+   */
+  range?: { min: number; max: number };
 }
 
 export interface LegendClass {
