@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AreaQuery } from '../area/index';
 import { createAdapterRegistry, type DataAdapter } from '../adapters/index';
-import { controlsArea, visibleResults, type ShellLoadState } from './load-state';
+import { controlsArea, dataLabelFor, visibleResults, type ShellLoadState } from './load-state';
 
 const areaA: AreaQuery = { kind: 'radius', center: [10, 20], radius: 5, unit: 'km' };
 const areaB: AreaQuery = { kind: 'radius', center: [10, 20], radius: 15, unit: 'km' };
@@ -24,6 +24,22 @@ describe('visibleResults', () => {
   });
 });
 
+describe('dataLabelFor', () => {
+  it('takes the label of the first result in the shown mode that has one', () => {
+    const results = [
+      { dataMode: 'demo' as const, dataLabel: 'Demo label' },
+      { dataMode: 'live' as const },
+      { dataMode: 'live' as const, dataLabel: 'Snapshot label' },
+      { dataMode: 'live' as const, dataLabel: 'Later label' },
+    ];
+    expect(dataLabelFor(results, 'live')).toBe('Snapshot label');
+    expect(dataLabelFor(results, 'demo')).toBe('Demo label');
+  });
+  it('is undefined when no result in that mode declares a label', () => {
+    expect(dataLabelFor([], 'live')).toBeUndefined();
+    expect(dataLabelFor([{ dataMode: 'live' }, { dataMode: 'demo', dataLabel: 'x' }], 'live')).toBeUndefined();
+  });
+});
 describe('controlsArea', () => {
   it('returns the last loaded area on error', () => {
     expect(controlsArea({ status: 'error', message: 'x' }, areaB, areaA)).toBe(areaA);

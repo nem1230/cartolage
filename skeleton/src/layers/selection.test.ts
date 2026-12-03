@@ -6,7 +6,7 @@ import type { FakeMap } from '../testing/fake-map';
 import { lightTokens } from '../ui/tokens';
 import { applyActiveLayer } from './active-layer';
 import { createLayerRegistry } from './registry';
-import { createSelectionOutline, SELECTION_LAYER_PREFIX } from './selection';
+import { createSelectionOutline, HOVER_LAYER_PREFIX, SELECTION_LAYER_PREFIX } from './selection';
 import type { LayerDef } from './types';
 
 // Written before the fix: ./selection does not exist yet.
@@ -63,7 +63,9 @@ function setup() {
   registry.register(incomeDef);
   const outline = createSelectionOutline(lightTokens);
   const registryIds = new Set(registry.list().map((d) => d.id));
-  const outlineLayerIds = (): string[] => map.layerIds().filter((id) => !registryIds.has(id));
+  // The selection layers only; the hover layers have their own tests (selection-hover.test.ts).
+  const outlineLayerIds = (): string[] =>
+    map.layerIds().filter((id) => !registryIds.has(id) && !id.startsWith(HOVER_LAYER_PREFIX));
   const mountAll = (activeId: string | null = 'scored'): void => {
     registry.mount(asMap(map), SOURCE, data);
     applyActiveLayer(asMap(map), registry, activeId);
@@ -180,8 +182,8 @@ describe('createSelectionOutline: mount', () => {
 
     expect(() => outline.mount(asMap(map), SOURCE, data)).not.toThrow();
     expect(outlineLayerIds()).toEqual(ids);
-    expect(map.layerIds().filter((id) => map.getLayer(id)?.type === 'line')).toHaveLength(2);
-    expect(map.layerIds().filter((id) => map.getLayer(id)?.type === 'circle')).toHaveLength(1);
+    expect(outlineLayerIds().filter((id) => map.getLayer(id)?.type === 'line')).toHaveLength(2);
+    expect(outlineLayerIds().filter((id) => map.getLayer(id)?.type === 'circle')).toHaveLength(1);
   });
 
   it('draws both outline layers from the source and filters the circle layer to Point geometry', () => {

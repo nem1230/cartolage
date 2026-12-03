@@ -1,5 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFakeMap } from '../testing/fake-map';
 import type { FakeMap } from '../testing/fake-map';
 import { lightTokens } from '../ui/tokens';
@@ -35,16 +35,32 @@ describe('selection outline hover', () => {
     outline.hover(asMap(map), null);
     expect(hoveredKeys()).toEqual([]);
   });
-  it('adds hover layers lazily, once, below the selection layers', () => {
+  it('adds the hover layers at mount, once, below the selection layers', () => {
     const { map, outline } = setup();
-    expect(map.layerIds().some((id) => id.startsWith(HOVER_LAYER_PREFIX))).toBe(false);
-    outline.hover(asMap(map), '1');
-    outline.hover(asMap(map), '2');
-    const order = map.layerIds();
+    const atMount = map.layerIds();
+    const order = atMount;
     const hover = order.filter((id) => id.startsWith(HOVER_LAYER_PREFIX));
     expect(hover).toHaveLength(2);
     const firstSelection = order.findIndex((id) => id.startsWith(SELECTION_LAYER_PREFIX));
     for (const id of hover) expect(order.indexOf(id)).toBeLessThan(firstSelection);
+    // Mounting again adds nothing.
+    outline.mount(asMap(map), SOURCE, data);
+    expect(map.layerIds()).toEqual(atMount);
+  });
+  it('hovering and selecting only set feature-state: no layer is added, no source is added, no data is set', () => {
+    const { map, outline } = setup();
+    const spies = { addLayer: vi.spyOn(map, 'addLayer'), addSource: vi.spyOn(map, 'addSource'), moveLayer: vi.spyOn(map, 'moveLayer') };
+    const source = map.getSource(SOURCE) as unknown as { setData?: (d: unknown) => void } | undefined;
+    const setData = vi.fn();
+    if (source !== undefined) source.setData = setData;
+    for (const id of ['1', '2', null, '1', '2']) {
+      outline.hover(asMap(map), id);
+      outline.select(asMap(map), id);
+    }
+    expect(spies.addLayer).not.toHaveBeenCalled();
+    expect(spies.addSource).not.toHaveBeenCalled();
+    expect(spies.moveLayer).not.toHaveBeenCalled();
+    expect(setData).not.toHaveBeenCalled();
   });
   it('paints hover differently from selected, and only while the feature is not selected', () => {
     const { map, outline } = setup();

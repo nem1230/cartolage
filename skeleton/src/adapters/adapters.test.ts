@@ -35,6 +35,78 @@ function fixtureAdapter(extra: Partial<DataAdapter> = {}): DataAdapter {
   };
 }
 
+describe('adapter registry data label', () => {
+  it('carries a string dataLabel on a fixture result without changing the mode', async () => {
+    const reg = createAdapterRegistry([fixtureAdapter({ dataMode: 'live', dataLabel: 'Snapshot data' })]);
+    const result = await reg.load('sample', area);
+    expect(result.dataLabel).toBe('Snapshot data');
+    expect(result.dataMode).toBe('live');
+  });
+  it('reads a function dataLabel after the load, so it can depend on what was loaded', async () => {
+    let builtOn = 'unknown';
+    const reg = createAdapterRegistry([
+      fixtureAdapter({
+        dataMode: 'live',
+        dataLabel: () => `built ${builtOn}`,
+        fixture: async () => {
+          builtOn = '2026-01-02';
+          return sample('fixture');
+        },
+      }),
+    ]);
+    expect((await reg.load('sample', area)).dataLabel).toBe('built 2026-01-02');
+  });
+  it('carries the label on a successful fetch', async () => {
+    const reg = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        dataLabel: 'Fetched label',
+        fetch: async () => sample('live'),
+      },
+    ]);
+    const result = await reg.load('sample', area);
+    expect(result.source).toBe('live');
+    expect(result.dataLabel).toBe('Fetched label');
+  });
+  it('has no dataLabel when the adapter declares none, or the label is empty or undefined', async () => {
+    for (const dataLabel of [undefined, '', '   ', () => undefined]) {
+      const reg = createAdapterRegistry([fixtureAdapter({ dataLabel })]);
+      const result = await reg.load('sample', area);
+      expect('dataLabel' in result).toBe(false);
+    }
+  });
+  it('ignores a dataLabel function that throws', async () => {
+    const reg = createAdapterRegistry([
+      fixtureAdapter({
+        dataLabel: () => {
+          throw new Error('boom');
+        },
+      }),
+    ]);
+    const result = await reg.load('sample', area);
+    expect('dataLabel' in result).toBe(false);
+    expect(result.data.features.length).toBeGreaterThan(0);
+  });
+  it('does not put the adapter label on data from its demo fallback source', async () => {
+    const reg = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        dataLabel: 'Fetched label',
+        fetch: async () => {
+          throw new Error('network down');
+        },
+        fallback: { id: 'fb', load: async () => sample('fb') },
+      },
+    ]);
+    const result = await reg.load('sample', area);
+    expect(result.source).toBe('fallback');
+    expect('dataLabel' in result).toBe(false);
+  });
+});
 describe('adapter registry data mode', () => {
   it('fixture-only adapter defaults to demo', async () => {
     const reg = createAdapterRegistry([fixtureAdapter()]);

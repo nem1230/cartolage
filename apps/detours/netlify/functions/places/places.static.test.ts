@@ -38,7 +38,7 @@ describe('netlify function static policy checks', () => {
         expect(spec).not.toMatch(/^react($|\/)/)
         expect(spec).not.toMatch(/^react-dom/)
         expect(spec).not.toContain('@cartolage/skeleton')
-        if (/(^|\/)src(\/|$)/.test(spec)) expect(spec).toBe('../../src/bayesian')
+        if (/(^|\/)src(\/|$)/.test(spec)) expect(spec).toBe('../../../src/bayesian')
       }
     },
   )

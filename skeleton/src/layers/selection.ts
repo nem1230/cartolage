@@ -10,8 +10,12 @@ import type { DesignTokens } from '../ui/tokens';
 
 export interface SelectionOutline {
   /**
-   * Adds (once) a halo line layer, an accent outline line layer and a point ring layer for `sourceId`, and rebuilds the
-   * id lookup from `data`. Does nothing when the source is not on the map. Safe to call repeatedly.
+   * Adds (once) the hover layers (a line and a point ring), then a halo line layer, an accent outline
+   * line layer and a point ring layer for `sourceId`, and rebuilds the id lookup from `data`. Every
+   * highlight layer is drawn from feature-state only (width 0 until `hovered` or `selected` is set), so
+   * `select` and `hover` never add a layer, add a source or set source data. Adding a layer makes
+   * MapLibre reload the source's tiles, and while it does, clicks and hovers find nothing.
+   * Does nothing when the source is not on the map. Safe to call repeatedly.
    */
   mount(map: MapLibreMap, sourceId: string, data: GeoJSON.FeatureCollection): void;
   /**
@@ -22,8 +26,8 @@ export interface SelectionOutline {
   /**
    * Paints the feature whose String(id) is `id` with the hover style and clears the previous one.
    * `null` clears. The hover style differs from the selected style (text color, thinner line), and a
-   * feature that is also selected shows only the selected style. Adds its two layers on first use
-   * (below the selection layers). Never throws: hover is cosmetic.
+   * feature that is also selected shows only the selected style. Sets feature-state only; the layers
+   * come from `mount`. Never throws: hover is cosmetic.
    */
   hover(map: MapLibreMap, id: string | null): void;
 }
@@ -61,8 +65,8 @@ const whenSelected = (selected: number, unselected: number): ExpressionSpecifica
  * Keeps the highlight layers above every other Data_Layer. Call after adding any other layer.
  * When the map has data-top or overlay layers (points, icons, clusters, overlay paths), the hover
  * layers and then the Selection_Outline layers move to the very top of the stack, keeping their
- * relative order. Otherwise (fills only) the Selection_Outline layers move to just below the first
- * label layer, as before. Never throws.
+ * relative order. Otherwise (fills only) the hover layers and then the Selection_Outline layers move
+ * to just below the first label layer. Never throws.
  */
 export function raiseSelectionLayers(map: MapLibreMap): void {
   try {
@@ -75,10 +79,11 @@ export function raiseSelectionLayers(map: MapLibreMap): void {
       for (const id of [...hover, ...selection]) map.moveLayer(id);
       return;
     }
-    for (const layer of layers) {
-      if (!layer.id.startsWith(SELECTION_LAYER_PREFIX)) continue;
-      map.moveLayer(layer.id, firstLabelLayerId(map));
-    }
+    // Fills only: hover and selection sit just below the first label, hover first.
+    const ids = layers.map((layer) => layer.id);
+    const hover = ids.filter((id) => id.startsWith(HOVER_LAYER_PREFIX));
+    const selection = ids.filter((id) => id.startsWith(SELECTION_LAYER_PREFIX));
+    for (const id of [...hover, ...selection]) map.moveLayer(id, firstLabelLayerId(map));
   } catch {
     // The style is not ready; the next mount raises them again.
   }
@@ -100,7 +105,7 @@ export function createSelectionOutline(tokens: DesignTokens): SelectionOutline {
   const lookups = new Map<string, Map<string, number>>();
   let previous: Remembered | null = null;
   let previousHover: Remembered | null = null;
-  /** Adds the hover layers once per source, directly below the selection layers. */
+  /** Adds the hover layers once per source, directly below the selection layers. Called from `mount`. */
   const ensureHoverLayers = (map: MapLibreMap, sourceId: string): void => {
     const layers = map.getStyle()?.layers;
     const firstSelection = Array.isArray(layers)
@@ -154,6 +159,9 @@ export function createSelectionOutline(tokens: DesignTokens): SelectionOutline {
         }
       }
       lookups.set(sourceId, lookup);
+
+      // Hover layers first, so the selection layers added next draw above them.
+      ensureHoverLayers(map, sourceId);
 
       // The halo is added before the accent line so the line draws over it.
       if (!map.getLayer(haloLayerId(sourceId))) {
@@ -231,7 +239,6 @@ export function createSelectionOutline(tokens: DesignTokens): SelectionOutline {
           const rawId = lookup.get(id);
           if (rawId === undefined) continue;
           if (map.getSource(source)) {
-            ensureHoverLayers(map, source);
             map.setFeatureState({ source, id: rawId }, { hovered: true });
             previousHover = { source, rawId };
           }

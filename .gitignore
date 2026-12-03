@@ -6,3 +6,6 @@ dist/
 .DS_Store
 *.log
 # NEVER add .kiro/ here. Judges require it.
+dist-e2e/
+test-results/
+playwright-report/

@@ -109,6 +109,9 @@ describe('live mode', () => {
     expect(result.dataMode).toBe('live');
     expect(result.source).toBe('live');
     expect(result.data.features).toHaveLength(2);
+    // Detours keeps the shell's default banner text ("Live data" here, the demo text in demo mode).
+    expect('dataLabel' in result).toBe(false);
+    expect(createDetoursAdapter(detoursScoringModel).dataLabel).toBeUndefined();
   });
 
   it('keeps a partial 200 live, with recency_value null where review_dates is null', async () => {

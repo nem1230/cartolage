@@ -88,6 +88,17 @@ function runRaced<T>(
   });
 }
 
+/** The adapter's banner label as of now, or an empty object when it declares none. */
+function labelOf(adapter: DataAdapter): { dataLabel?: string } {
+  const declared = adapter.dataLabel;
+  let label: string | undefined;
+  try {
+    label = typeof declared === 'function' ? declared() : declared;
+  } catch {
+    label = undefined;
+  }
+  return label === undefined || label.trim() === '' ? {} : { dataLabel: label };
+}
 function isAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
@@ -118,7 +129,7 @@ export function createAdapterRegistry(adapters: readonly DataAdapter[]): Adapter
         const fixture = adapter.fixture;
         if (!fixture) throw new Error(`Adapter "${adapterId}" has no fixture`);
         const data = validated(await fixture.call(adapter));
-        return { adapterId, data, dataMode: adapter.dataMode ?? 'demo', source };
+        return { adapterId, data, dataMode: adapter.dataMode ?? 'demo', ...labelOf(adapter), source };
       };
 
       // Fixture-only adapter.
@@ -143,7 +154,7 @@ export function createAdapterRegistry(adapters: readonly DataAdapter[]): Adapter
             adapter.timeoutMs ?? DEFAULT_TIMEOUT_MS,
             callerSignal,
           );
-          return { adapterId, data, dataMode: 'live', source: 'live' };
+          return { adapterId, data, dataMode: 'live', ...labelOf(adapter), source: 'live' };
         } catch (err) {
           if (isAborted(callerSignal)) throw abortError();
           primaryError = err;

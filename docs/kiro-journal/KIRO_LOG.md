@@ -5,7 +5,19 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
 
 **Tag vocabulary:** #spec #spec-rev #vibe #pbt #hooks #steering #agents #mcp #powers #ide #cli #web #bugfix #experiment #design #a11y #data #deploy #win #fail
 
-**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · **1800 after the UI cleanup (2,200 left)**.
+**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · **1890 after the Playwright e2e tests (2,110 left)**.
+
+---
+
+## 2026-12-03 (Thu): Initial Playwright e2e tests
+
+**Surface:** IDE    **Model:** Sonnet 5.5
+**Credits:** 1800 → **1890** = **90 used**    **Commits:** ____
+
+**Summary (46 words):** Added Playwright e2e tests: 6 Sunblock, 8 Detours, offline except localhost and map tiles, Detours forced to demo data. Fixed row-action focus loss, the pin hover dead zone (hover layers built at mount, idle re-check) and Sunblock's banner ("Real data · City of Phoenix snapshot"). 42/42 pass repeated.
+
+### Write-up tags
+#vibe #bugfix #a11y #win
 
 ---
 

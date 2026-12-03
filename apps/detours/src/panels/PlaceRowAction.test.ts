@@ -91,13 +91,16 @@ describe('PlaceRowAction', () => {
     expect(html).not.toContain('In itinerary');
   });
 
-  it('shows "In itinerary" and no button for a place that is already a Stop', () => {
+  it('shows an aria-disabled "In itinerary" button, not an Add button, for a place that is already a Stop', () => {
     const added = addStop(createItinerary(), 'day-1', place('a'));
     if (!added.ok) throw new Error('setup failed');
     publishItinerary(added.value);
     const html = render(place('a'));
-    expect(html).toContain('<span class="detours-in-itinerary">In itinerary</span>');
-    expect(html).not.toContain('<button');
+    // Same element type as the Add button, so keyboard focus is not lost when the place is added.
+    expect(html).toContain('>In itinerary</button>');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).toContain(`aria-label="In itinerary: ${placeLabel(place('a'))}"`);
+    expect(html).not.toContain('Add to Day');
     // Another place in the same list still has its button.
     expect(render(place('b'))).toContain('>Add to Day 1</button>');
   });

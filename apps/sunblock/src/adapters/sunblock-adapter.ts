@@ -8,14 +8,55 @@ import type { TractItem, TractProperties } from './tract-item';
 export const SUNBLOCK_ATTRIBUTION =
   'City of Phoenix Office of Heat Response and Mitigation; NREL PVWatts';
 
+/** Banner text when the build date is unknown (no manifest, or no usable date in it). */
+export const SUNBLOCK_DATA_LABEL = 'Real data · City of Phoenix snapshot';
+
+/** Banner text: real City of Phoenix data, as a snapshot, with the day the build script ran. */
+export function sunblockDataLabel(builtOn: string | undefined): string {
+  return builtOn === undefined ? SUNBLOCK_DATA_LABEL : `${SUNBLOCK_DATA_LABEL}, built ${builtOn}`;
+}
+
+/**
+ * The build date (YYYY-MM-DD, UTC) of the prebuilt files, from the manifest the build script writes
+ * next to them: the latest `retrievedAt` among its sources. `undefined` when there is none.
+ */
+export function buildDateFromManifest(manifest: unknown): string | undefined {
+  const sources = (manifest as { sources?: unknown } | null)?.sources;
+  if (typeof sources !== 'object' || sources === null) return undefined;
+  let latest: number | undefined;
+  for (const source of Object.values(sources)) {
+    const stamp = (source as { retrievedAt?: unknown } | null)?.retrievedAt;
+    if (typeof stamp !== 'string') continue;
+    const ms = Date.parse(stamp);
+    if (Number.isFinite(ms) && (latest === undefined || ms > latest)) latest = ms;
+  }
+  return latest === undefined ? undefined : new Date(latest).toISOString().slice(0, 10);
+}
+
+/** Reads the build date from `/data/manifest.json`. Never throws: the label just loses its date. */
+async function fetchBuildDate(): Promise<string | undefined> {
+  try {
+    const res = await fetch('/data/manifest.json');
+    if (!res.ok) return undefined;
+    return buildDateFromManifest(await res.json());
+  } catch {
+    return undefined;
+  }
+}
+
 /** Fixture-only adapter over the prebuilt Tracts_File. Declares no `fetch`. */
 export function createSunblockAdapter(model: ScoringModel<TractItem>): DataAdapter<TractProperties> {
+  /** Set by each successful `fixture()` call; read through `dataLabel`. */
+  let builtOn: string | undefined;
   return {
     id: 'sunblock-tracts',
     label: 'Phoenix tract areas',
     attribution: SUNBLOCK_ATTRIBUTION,
+    // Real data, so not 'demo'. It is a snapshot, not a live feed, which `dataLabel` says.
     dataMode: 'live',
+    dataLabel: () => sunblockDataLabel(builtOn),
     async fixture() {
+      const buildDate = fetchBuildDate();
       const res = await fetch('/data/tracts.geojson');
       if (!res.ok) {
         throw new Error(`Sunblock adapter: request for /data/tracts.geojson failed (HTTP ${res.status})`);
@@ -52,6 +93,7 @@ export function createSunblockAdapter(model: ScoringModel<TractItem>): DataAdapt
         feature.properties.recommendation_type = rec.type;
         feature.properties.recommendation_reason = rec.reason;
       }
+      builtOn = await buildDate;
       return fc;
     },
   };
