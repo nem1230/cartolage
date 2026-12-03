@@ -2,7 +2,6 @@ import { AdapterValidationError, distanceBetween, validateFeatureCollection } fr
 import type { AreaQuery, DataAdapter, ScoringModel } from '@cartolage/skeleton';
 import { bayesianRating, categoryPriorMean, recencyValue } from '../scoring-model';
 import { BAYESIAN_CONFIDENCE } from '../bayesian';
-import { coverageFromHeaders, getLiveCoverage, liveDataLabel, setLiveCoverage } from '../live-coverage';
 import { CATEGORY_CODE, PHOENIX_CENTER } from './place-item';
 import type { PlaceItem, PlaceProperties } from './place-item';
 
@@ -11,6 +10,19 @@ export const DETOURS_ATTRIBUTION =
 
 const ADAPTER_ID = 'detours-places';
 const KM_PER_MI = 1.609344;
+
+/**
+ * Largest radius with live Tripadvisor data, in miles. Terra's Nearby search rejects anything
+ * larger (see TERRA_MAX_RADIUS_MI in netlify/functions/places/tripadvisor-constants.ts), so a
+ * larger radius goes straight to demo data without calling the Places_Function.
+ */
+export const LIVE_RADIUS_MAX_MI = 5;
+/** Tolerance for a km radius converted to miles (5 mi = 8.04672 km). */
+const RADIUS_EPSILON_MI = 1e-6;
+
+/** Banner text when demo data is shown because the radius is over LIVE_RADIUS_MAX_MI. */
+export const RADIUS_TOO_LARGE_BANNER =
+  'Tripadvisor data is only available with radius of 5 miles or fewer. A value over 5 miles utilizes demo data';
 
 type RadiusArea = Extract<AreaQuery, { kind: 'radius' }>;
 
@@ -24,6 +36,21 @@ export class PlacesRequestError extends Error {
     this.name = 'PlacesRequestError';
     this.status = status;
   }
+}
+
+/** Raised before any request when the radius is too large for live data. */
+export class LiveRadiusTooLargeError extends Error {
+  readonly radiusMi: number;
+  constructor(radiusMi: number) {
+    super(`Live data needs a radius of ${LIVE_RADIUS_MAX_MI} mi or less (got ${radiusMi} mi)`);
+    this.name = 'LiveRadiusTooLargeError';
+    this.radiusMi = radiusMi;
+  }
+}
+
+/** True when `area` is small enough for live Tripadvisor data. */
+export function allowsLiveData(area: RadiusArea): boolean {
+  return radiusInMiles(area) <= LIVE_RADIUS_MAX_MI + RADIUS_EPSILON_MI;
 }
 
 function toRadiusArea(area: AreaQuery): RadiusArea {
@@ -117,24 +144,25 @@ export function createDetoursAdapter(_model: ScoringModel<PlaceItem>): DataAdapt
     label: 'Phoenix places',
     attribution: DETOURS_ATTRIBUTION,
     timeoutMs: 8000,
-    // Read after each live load: adds the capped-radius note to "Live data".
-    dataLabel: () => liveDataLabel(getLiveCoverage()),
     async fetch(area, opts) {
       const radiusArea = toRadiusArea(area);
       lastRequestedArea = radiusArea; // recorded before any await
-      const [lng, lat] = radiusArea.center;
       const radiusMi = radiusInMiles(radiusArea);
+      // Over the live limit: no request (it would fail and bill nothing useful); demo data instead.
+      if (!allowsLiveData(radiusArea)) throw new LiveRadiusTooLargeError(radiusMi);
+      const [lng, lat] = radiusArea.center;
       const res = await fetch(`/api/places?lat=${lat}&lng=${lng}&radiusMi=${radiusMi}`, opts);
       if (!res.ok) throw new PlacesRequestError(res.status);
-      const data = enrichAndFilter(await res.json(), radiusArea);
-      if (opts?.signal?.aborted !== true) setLiveCoverage(coverageFromHeaders(res.headers, radiusArea.center));
-      return data;
+      return enrichAndFilter(await res.json(), radiusArea);
     },
     fallback: {
       id: 'places-demo',
       dataMode: 'demo',
+      // Over the live limit the banner explains it; otherwise live data failed and the app's
+      // demoBannerText stays.
+      dataLabel: () =>
+        lastRequestedArea !== null && !allowsLiveData(lastRequestedArea) ? RADIUS_TOO_LARGE_BANNER : undefined,
       async load(opts) {
-        setLiveCoverage(null); // demo data: no live coverage circle or note
         const res = await fetch('/data/places.geojson', opts);
         if (!res.ok) {
           throw new Error(`Detours adapter: request for /data/places.geojson failed (HTTP ${res.status})`);

@@ -29,13 +29,13 @@ describe('detours config', () => {
     expect(() => validateConfig(config)).not.toThrow();
   });
 
-  it('opens on Phoenix_Center as [lng, lat] with a 25 mi radius', () => {
+  it('opens on Phoenix_Center as [lng, lat] with a 5 mi radius (the live data limit)', () => {
     expect(PHOENIX_CENTER).toEqual([-112.074, 33.4484]);
     expect(config.initialCenter).toEqual([-112.074, 33.4484]);
     expect(config.initialArea).toEqual({
       kind: 'radius',
       center: [-112.074, 33.4484],
-      radius: 25,
+      radius: 5,
       unit: 'mi',
     });
   });

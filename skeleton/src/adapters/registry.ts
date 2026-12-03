@@ -88,9 +88,9 @@ function runRaced<T>(
   });
 }
 
-/** The adapter's banner label as of now, or an empty object when it declares none. */
-function labelOf(adapter: DataAdapter): { dataLabel?: string } {
-  const declared = adapter.dataLabel;
+/** A source's banner label as of now, or an empty object when it declares none. */
+function labelOf(source: Pick<DataAdapter, 'dataLabel'>): { dataLabel?: string } {
+  const declared = source.dataLabel;
   let label: string | undefined;
   try {
     label = typeof declared === 'function' ? declared() : declared;
@@ -170,7 +170,7 @@ export function createAdapterRegistry(adapters: readonly DataAdapter[]): Adapter
             null,
             callerSignal,
           );
-          return { adapterId, data, dataMode: fallback.dataMode ?? 'demo', source: 'fallback' };
+          return { adapterId, data, dataMode: fallback.dataMode ?? 'demo', ...labelOf(fallback), source: 'fallback' };
         }
         if (adapter.fixture) return await fixtureResult('fallback');
         throw new Error('No fallback or fixture configured');

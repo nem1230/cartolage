@@ -9,6 +9,7 @@ import {
   toPlaceItem,
 } from './adapters/place-item';
 import { categoryIcons } from './category-icons';
+import { RADIUS_DEFAULT_MI } from './panels/RadiusControl';
 import type { PlaceItem } from './adapters/place-item';
 import { detoursMapOverlay } from './map-overlay';
 import { DetoursControls } from './panels/DetoursControls';
@@ -54,7 +55,7 @@ export const placesLayer: LayerDef = {
 export const config = defineApp<PlaceItem>({
   id: 'detours',
   title: 'Detours',
-  initialArea: { kind: 'radius', center: PHOENIX_CENTER, radius: 25, unit: 'mi' },
+  initialArea: { kind: 'radius', center: PHOENIX_CENTER, radius: RADIUS_DEFAULT_MI, unit: 'mi' },
   initialCenter: PHOENIX_CENTER,
   adapters: [adapter],
   layers: [placesLayer],
