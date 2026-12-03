@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   CATEGORY_CODE,
   CATEGORY_LABEL,
-  CATEGORY_PALETTE,
   PHOENIX_CENTER,
   PlaceFeatureError,
   placeLabel,
@@ -75,7 +74,6 @@ describe('category constants and label', () => {
   it('exposes label, code, and palette values', () => {
     expect(CATEGORY_LABEL).toEqual({ food: 'Food', attractions: 'Attraction' });
     expect(CATEGORY_CODE).toEqual({ food: 0, attractions: 1 });
-    expect(CATEGORY_PALETTE).toBe('viridis');
   });
 
   it('placeLabel appends the category label and leaves name bare', () => {

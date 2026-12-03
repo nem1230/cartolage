@@ -1,4 +1,6 @@
 import { assertLngLat } from '../area/index';
+import { clusterOptionIssues } from '../layers/points';
+import { panelLayoutIssues } from './panel-layout';
 import { ConfigError, type AppConfig } from './types';
 
 function isNonEmptyString(v: unknown): v is string {
@@ -71,7 +73,12 @@ export function validateConfig<F>(config: AppConfig<F>): void {
     for (const id of findDuplicates(config.layers.map((l) => l.id))) {
       issues.push(`Duplicate layer id: "${id}"`);
     }
+    for (const layer of config.layers) {
+      issues.push(...clusterOptionIssues(layer.id, layer.cluster));
+    }
   }
+
+  issues.push(...panelLayoutIssues(c));
 
   if (issues.length > 0) throw new ConfigError(issues);
 }

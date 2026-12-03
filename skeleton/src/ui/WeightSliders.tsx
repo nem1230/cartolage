@@ -14,23 +14,25 @@ export interface WeightSlidersProps {
   zeroWeights: boolean;
   onChange: (id: string, value: number) => void;
   onReset: () => void;
+  /** Accessible name of the slider group. Defaults to "Weights". */
+  label?: string;
 }
 
 export function WeightSliders(props: WeightSlidersProps): ReactElement {
-  const { factors, weights, defaults, zeroWeights, onChange, onReset } = props;
+  const { factors, weights, defaults, zeroWeights, onChange, onReset, label = 'Weights' } = props;
 
   const valueOf = (id: string): number => weights[id] ?? defaults[id] ?? 0;
   const max = Math.max(1, ...factors.map((f) => Math.max(valueOf(f.id), defaults[f.id] ?? 0)));
   const step = max / 100;
 
   return (
-    <section className="cl-weight-sliders" aria-label="Weights" style={{ display: 'grid', gap: 8 }}>
+    <section className="cl-weight-sliders" aria-label={label}>
       {factors.map((f) => {
         const inputId = `cl-weight-${f.id}`;
         const value = valueOf(f.id);
         return (
-          <div key={f.id} className="cl-weight-row" style={{ display: 'grid', gap: 2 }}>
-            <label htmlFor={inputId} style={{ color: 'var(--cl-color-text, inherit)' }}>
+          <div key={f.id} className="cl-weight-row">
+            <label htmlFor={inputId} className="cl-weight-label">
               {f.label}: <output htmlFor={inputId}>{Number(value.toFixed(2))}</output>
             </label>
             <input
@@ -50,7 +52,7 @@ export function WeightSliders(props: WeightSlidersProps): ReactElement {
         Reset to defaults
       </button>
       {zeroWeights ? (
-        <p className="cl-weight-message" role="alert" style={{ margin: 0 }}>
+        <p className="cl-weight-message" role="alert">
           Set at least one weight above 0 to rank. Showing the previous ranking.
         </p>
       ) : null}

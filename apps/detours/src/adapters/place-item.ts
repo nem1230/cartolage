@@ -1,5 +1,5 @@
 import { distanceBetween } from '@cartolage/skeleton';
-import type { LngLat, PaletteName } from '@cartolage/skeleton';
+import type { LngLat } from '@cartolage/skeleton';
 
 export type Category = 'food' | 'attractions';
 
@@ -44,7 +44,6 @@ export const PHOENIX_CENTER: LngLat = [-112.074, 33.4484];
 
 export const CATEGORY_LABEL: Record<Category, string> = { food: 'Food', attractions: 'Attraction' };
 export const CATEGORY_CODE: Record<Category, 0 | 1> = { food: 0, attractions: 1 };
-export const CATEGORY_PALETTE: PaletteName = 'viridis';
 
 /** Raised when a feature lacks a property `toPlaceItem` needs. */
 export class PlaceFeatureError extends Error {

@@ -1,24 +1,20 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
-import { lightTokens, nightMapTokens, useShellStore } from '@cartolage/skeleton';
-import { CATEGORY_PALETTE } from '../adapters/place-item';
+import { describe, expect, it } from 'vitest';
+import { CATEGORY_CODE } from '../adapters/place-item';
 import { CategoryKey } from './CategoryKey';
 
-function swatchColors(html: string): string[] {
-  const out: string[] = [];
-  const re = /<span aria-hidden="true" style="([^"]*)"/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(html)) !== null) {
-    const bg = /background-color:([^;"]+)/.exec(m[1] ?? '');
-    out.push(bg?.[1] ?? '');
-  }
-  return out;
-}
+const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'index.css'), 'utf8');
 
-afterEach(() => {
-  useShellStore.setState({ theme: 'light' });
-});
+/** Categorical token indexes named by the swatch classes, in list order. */
+function swatchIndexes(html: string): number[] {
+  return [...html.matchAll(/<span aria-hidden="true" class="detours-key-swatch detours-key-swatch-(\d+)"/g)].map((m) =>
+    Number(m[1]),
+  );
+}
 
 describe('CategoryKey', () => {
   it('labels the list and lists Food before Attraction', () => {
@@ -28,28 +24,21 @@ describe('CategoryKey', () => {
     expect(html.indexOf('Attraction')).toBeGreaterThan(html.indexOf('Food'));
   });
 
-  it('uses the light palette colors for the swatches', () => {
-    useShellStore.setState({ theme: 'light' });
-    const palette = lightTokens.palettes[CATEGORY_PALETTE];
+  it('uses the first two categorical colors, Food then Attraction', () => {
     const html = renderToStaticMarkup(createElement(CategoryKey));
-    expect(swatchColors(html)).toEqual([palette[0], palette[1]]);
+    expect(swatchIndexes(html)).toEqual([CATEGORY_CODE.food, CATEGORY_CODE.attractions]);
+    expect([CATEGORY_CODE.food, CATEGORY_CODE.attractions]).toEqual([0, 1]);
   });
 
-  it('uses the night palette colors for the swatches', () => {
-    useShellStore.setState({ theme: 'night' });
-    const palette = nightMapTokens.palettes[CATEGORY_PALETTE];
-    const html = renderToStaticMarkup(createElement(CategoryKey));
-    expect(swatchColors(html)).toEqual([palette[0], palette[1]]);
+  // The swatch color moved from an inline style to a class so it follows the Theme through the
+  // `--cl-categorical-N` tokens (Req 6.10); both Themes are covered because the tokens are per Theme.
+  it.each([0, 1])('colors swatch %i from the categorical token in the stylesheet', (index) => {
+    expect(css).toMatch(
+      new RegExp(`\\.detours-key-swatch-${index}\\s*\\{\\s*background-color:\\s*var\\(--cl-categorical-${index}\\);\\s*\\}`),
+    );
   });
 
-  it('differs between themes only if the palettes differ', () => {
-    const light = lightTokens.palettes[CATEGORY_PALETTE];
-    const night = nightMapTokens.palettes[CATEGORY_PALETTE];
-    useShellStore.setState({ theme: 'light' });
-    const lightColors = swatchColors(renderToStaticMarkup(createElement(CategoryKey)));
-    useShellStore.setState({ theme: 'night' });
-    const nightColors = swatchColors(renderToStaticMarkup(createElement(CategoryKey)));
-    const palettesDiffer = light[0] !== night[0] || light[1] !== night[1];
-    expect(lightColors.join() !== nightColors.join()).toBe(palettesDiffer);
+  it('sets no inline style', () => {
+    expect(renderToStaticMarkup(createElement(CategoryKey))).not.toContain('style=');
   });
 });

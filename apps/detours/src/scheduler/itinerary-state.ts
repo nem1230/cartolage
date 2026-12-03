@@ -33,6 +33,30 @@ export function moveStop(
   return moveItem(c, id, toBucketId, toIndex);
 }
 
+/** Day (bucket) id and 0-based index of a Stop, or null when the id is not in the itinerary. */
+export function locateStop(c: Collection<PlaceItem>, id: string): { bucketId: string; index: number } | null {
+  for (const b of c.buckets) {
+    const index = b.itemIds.indexOf(id);
+    if (index >= 0) return { bucketId: b.id, index };
+  }
+  return null;
+}
+
+/** Moves a Stop one position earlier (`-1`) or later (`1`) within its day. Fails at either end. */
+export function moveStopBy(c: Collection<PlaceItem>, id: string, delta: -1 | 1): ItineraryResult {
+  const at = locateStop(c, id);
+  if (at === null) return moveItem(c, id, '', 0);
+  return moveItem(c, id, at.bucketId, at.index + delta);
+}
+
+/** Moves a Stop to the last position of `bucketId`. Choosing the Stop's current day returns `c` unchanged. */
+export function moveStopToDay(c: Collection<PlaceItem>, id: string, bucketId: string): ItineraryResult {
+  const at = locateStop(c, id);
+  if (at !== null && at.bucketId === bucketId) return { ok: true, value: c };
+  const dest = c.buckets.find((b) => b.id === bucketId);
+  return moveItem(c, id, bucketId, dest === undefined ? 0 : dest.itemIds.filter((x) => x !== id).length);
+}
+
 /** Removes every Stop whose place id is not in `inRadiusIds`. */
 export function pruneOutOfRadius(
   c: Collection<PlaceItem>,

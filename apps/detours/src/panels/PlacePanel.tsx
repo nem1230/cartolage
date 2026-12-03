@@ -11,6 +11,13 @@ function reviewDatesText(dates: string[] | null): string {
   return dates.join(', ');
 }
 
+/** A URL worth rendering: non-empty http(s). Anything else is left out instead of shown broken. */
+function usableUrl(url: string | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  const trimmed = url.trim();
+  return /^https?:\/\/\S+$/i.test(trimmed) ? trimmed : undefined;
+}
+
 /** Details for the selected Place, with live (Tripadvisor) or demo (OSM) attribution. */
 export function PlacePanel({ selected }: PanelProps<PlaceItem>): ReactElement {
   if (selected === null) {
@@ -23,20 +30,27 @@ export function PlacePanel({ selected }: PanelProps<PlaceItem>): ReactElement {
 
   const place = selected.item;
   const live = !place.demoData;
+  const ratingImageUrl = usableUrl(place.ratingImageUrl);
+  const webUrl = usableUrl(place.webUrl);
 
   return (
     <section aria-label="Place details" aria-live="polite">
-      <h3>{place.name}</h3>
+      <h3 className="cl-subheading">{place.name}</h3>
       <p>{CATEGORY_LABEL[place.category]}</p>
 
       {live ? (
         <>
-          {place.ratingImageUrl !== undefined && (
-            <img src={place.ratingImageUrl} alt={`Rated ${place.rating} of 5`} />
-          )}
-          {place.webUrl !== undefined && (
+          <p className="detours-rating">
+            {ratingImageUrl !== undefined && (
+              <img src={ratingImageUrl} alt={`Rated ${place.rating} of 5`} />
+            )}{' '}
+            <span>
+              {place.rating} of 5 · Tripadvisor
+            </span>
+          </p>
+          {webUrl !== undefined && (
             <p>
-              <a href={place.webUrl} target="_blank" rel="noopener noreferrer">
+              <a href={webUrl} target="_blank" rel="noopener noreferrer">
                 View on Tripadvisor
               </a>
             </p>

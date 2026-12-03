@@ -1,0 +1,150 @@
+# Implementation Plan
+
+Run all commands from the repo root. Never start watch mode or dev servers. Do not read or edit `.env`. Never run `git push`. Add no dependencies. Skeleton code stays generic (no app vocabulary, no `apps/` imports). Tests use invented data only.
+
+- [x] 1. Write bug condition exploration test
+  - **Property 1: Bug Condition** - Layers mount once the style can accept them
+  - **CRITICAL**: This test MUST FAIL on unfixed code. Failure confirms H1. **DO NOT fix the test or the code when it fails.**
+  - **NOTE**: This test encodes the expected behavior. It validates the fix when it passes after implementation.
+  - **GOAL**: Surface counterexamples showing layers are never mounted when data arrives after `style.load` while `isStyleLoaded()` is false.
+  - First extend `skeleton/src/testing/fake-map.ts` (additive only, existing tests must stay green):
+    - Add `isStyleLoaded(): boolean`, defaulting to `true`.
+    - Add `setStyleLoaded(loaded: boolean): void`. Setting `true` fires `idle` after flipping the flag.
+    - Add `getStyle(): object | undefined`.
+    - Add a `strictStyleLoading` option, default off. When on and not loaded, `addSource` and `addLayer` throw `Error('Style is not done loading')`.
+    - `resetStyle()` keeps its current behavior.
+  - Add `skeleton/src/ui/mount-gating.legacy.ts` (test helper, not exported from the index). It is a faithful copy of the current `AppShell` gating: `map.on('style.load', mountAll); if (map.isStyleLoaded()) mountAll();`, with the same logic for the apply-picked-layer effect (early return when `!isStyleLoaded()`) and the area-outline effect.
+  - Add `skeleton/src/ui/light-mode-layers.exploration.property.test.ts` using fast-check, scoped to the concrete failing ordering from `isBugCondition`: results non-empty, style can accept layers, `style.load` already fired, `isStyleLoaded() === false`, registered layers not all mounted.
+  - Cases (run against the legacy helper):
+    - Data arrives after `style.load` while `setStyleLoaded(false)`. Assert `layerIds()` contains every registered layer id.
+    - Pick another layer while loading. Assert exactly one visible data layer and that it is the picked one.
+    - Change the area while loading. Assert the outline source data updated.
+    - Control: data arrives before `style.load`. This passes, which shows the harness is not trivially failing.
+  - Run: `pnpm --filter @cartolage/skeleton exec vitest run light-mode-layers.exploration` (or `pnpm test` if the filter does not resolve).
+  - **EXPECTED OUTCOME**: The three bug cases FAIL (for example `layerIds()` is `[]`). The control passes.
+  - Document the counterexamples in the task result.
+  - If the bug cases PASS on unfixed code, H1 is refuted. Stop and tell the user before changing any code. Use the manual checks in design.md "Hypothesized Root Cause".
+  - Mark the task complete when the test is written, run, and the failure is documented.
+  - _Requirements: 1.1, 1.2_
+
+- [x] 2. Write preservation property tests (BEFORE implementing fix)
+  - **Property 2: Preservation** - Existing mounting and layer behavior
+  - **IMPORTANT**: Follow observation-first methodology.
+  - Observe on UNFIXED code, using the legacy gating helper and `FakeMap` with `isStyleLoaded()` true throughout:
+    - Final `layerIds()`, visibility map, and `addSource`/`addLayer` call counts.
+    - `resetStyle()` followed by `style.load` with data already present re-mounts everything.
+    - Repeated `mount()` adds each source and layer once and updates data via `setData`.
+    - Exactly one visible active layer after any pick order. Layers with `visibleByDefault: false` stay hidden unless active.
+  - Add shared generators for registered layers, pick sequences and event sequences to `skeleton/src/testing/` (export through the existing testing index).
+  - Add `skeleton/src/ui/light-mode-layers.preservation.property.test.ts` asserting those observed results across generated inputs where `NOT isBugCondition`.
+  - Add or confirm unit tests for the parts not covered by properties:
+    - Legend colors equal the map fill colors for the same data (3.5). Reuse the existing legend tests and do not change them.
+    - The skeleton vocabulary and `apps/` import checks stay in place (3.6).
+  - Run: `pnpm test`.
+  - **EXPECTED OUTCOME**: Tests PASS on unfixed code.
+  - Mark the task complete when the tests are written, run, and passing on unfixed code.
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+
+- [x] 3. Fix for light-mode layers not mounting while the basemap loads (H1)
+
+  - [x] 3.1 Add the mount scheduler
+    - Create `skeleton/src/map/mount-scheduler.ts` with `createMountScheduler(map, attempt)` returning `{ run(): void; dispose(): void }`. Use minimal structural map types and no React import.
+    - `attempt: () => boolean` returns true on success and false when MapLibre was not ready.
+    - `run()` calls `attempt()` immediately. On false, subscribe to `styledata`, `sourcedata`, `idle` and `style.load`, retry on each event, and unsubscribe after success.
+    - `style.load` always calls `attempt()` and re-arms for the new style generation.
+    - `dispose()` removes every listener.
+    - Add `isStyleNotReadyError(e: unknown): boolean` matching the MapLibre "Style is not done loading" message and nothing else. Non-readiness errors are rethrown, not swallowed.
+    - Do not use `isStyleLoaded()` as the gate.
+    - Export from `skeleton/src/map/index.ts` and `skeleton/src/index.ts`.
+    - _Bug_Condition: isBugCondition(input) from design, where `styleLoadFiredForGeneration` and NOT `styleLoadedFlag`_
+    - _Expected_Behavior: every registered source and layer present exactly once after the style accepts layers_
+    - _Preservation: `style.load` after `setStyle` still re-mounts (3.1)_
+    - _Requirements: 2.1, 2.2, 3.1, 3.6_
+
+  - [x] 3.2 Extract the mount plan
+    - Create `skeleton/src/ui/mount-plan.ts` (no React, no Zustand).
+    - `mountAllLayers(map, deps)` takes `results`, `layerRegistry`, `selectionOutline` and `{ activeLayerId, selectedId }`. It moves the body of `mountAll`: registry mount per result, `applyActiveLayer`, `outline.mount` per result, `outline.select`.
+    - `drawAreaOutline(map, area, accentColor)` moves the body of `draw`.
+    - Behavior must match the current code when the style is ready.
+    - Export through the `ui` index files if the other `ui` modules are exported that way. Keep the public API change minimal.
+    - _Bug_Condition: isBugCondition(input) from design_
+    - _Expected_Behavior: expectedBehavior(result) from design_
+    - _Preservation: single active layer, hidden-by-default layers, idempotent `mount()` (3.2, 3.3, 3.4)_
+    - _Requirements: 2.1, 2.2, 3.2, 3.3, 3.4_
+
+  - [x] 3.3 Wire the three `AppShell` effects
+    - In `skeleton/src/ui/AppShell.tsx`, replace the `style.load` listener plus `if (map.isStyleLoaded()) mountAll()` with a scheduler. Its `attempt` calls `mountAllLayers` using `latestMount.current` and `useShellStore.getState()`, and returns false on `isStyleNotReadyError`. Call `scheduler.run()` in the effect and `scheduler.dispose()` in cleanup.
+    - Apply-picked-layer effect: remove the `!map.isStyleLoaded()` early return and schedule `applyActiveLayer` through the scheduler.
+    - Area-outline effect: remove the early return and schedule `drawAreaOutline` through the scheduler.
+    - Leave style swap handling unchanged. The scheduler's `style.load` handler re-mounts.
+    - Keep effect dependencies identical to the current ones.
+    - _Bug_Condition: isBugCondition(input) from design_
+    - _Expected_Behavior: expectedBehavior(result) from design_
+    - _Preservation: theme toggle re-mount, live re-rank, selection outline (3.1, 3.3)_
+    - _Requirements: 2.1, 2.2, 3.1, 3.3_
+
+  - [x] 3.4 Verify bug condition exploration test now passes
+    - **Property 1: Expected Behavior** - Layers mount once the style can accept them
+    - **IMPORTANT**: Re-run the SAME test from task 1. Do NOT write a new test.
+    - Point the same scenarios at the scheduler path (`mountAllLayers` and `drawAreaOutline` through `createMountScheduler`) in addition to the legacy helper, with `strictStyleLoading` on so the retry path is exercised.
+    - Do not weaken the assertions from task 1.
+    - **EXPECTED OUTCOME**: The scheduler path PASSES. The legacy helper still fails, which documents the original bug.
+    - _Requirements: 2.1, 2.2_
+
+  - [x] 3.5 Verify preservation tests still pass
+    - **Property 2: Preservation** - Existing mounting and layer behavior
+    - **IMPORTANT**: Re-run the SAME tests from task 2. Do NOT write new tests.
+    - Run `pnpm test`.
+    - **EXPECTED OUTCOME**: Tests PASS (no regressions).
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6_
+
+- [x] 4. Add required property and integration tests for the fix
+  - These are required, not optional.
+  - Add `skeleton/src/map/mount-scheduler.test.ts`:
+    - The attempt succeeds on the first try.
+    - The attempt fails and then succeeds on `idle`.
+    - Listeners are removed after success.
+    - `dispose()` leaves `listenerCount` at 0.
+    - `style.load` re-arms the scheduler.
+    - Non-readiness errors are rethrown.
+    - `isStyleNotReadyError` matches the MapLibre message and nothing else.
+  - Add `fake-map.test.ts` cases:
+    - The default `isStyleLoaded()` is true.
+    - `setStyleLoaded(true)` fires `idle`.
+    - Strict mode throws on add while not loaded.
+  - Add `skeleton/src/ui/mount-plan.test.ts`:
+    - `mountAllLayers` mounts sources and layers, applies the active layer, mounts outlines, and re-applies the selection.
+    - `drawAreaOutline` adds once, then updates via `setData`, and clears the data for a non-radius area.
+  - Add `skeleton/src/map/mount-scheduler.property.test.ts` with a generator in `skeleton/src/testing/` for random sequences of `style.load`, `styledata`, `sourcedata`, `idle`, `setStyleLoaded(true|false)`, `resetStyle`, `deliverData`:
+    - Once the map is loaded and data was delivered, each registered layer id appears exactly once.
+    - `addLayer` is never called twice for the same id within one style generation.
+    - For sequences where `isStyleLoaded()` stays true, the final map state equals that of the legacy gating.
+    - For any registered layers and any pick order, exactly one non-hidden data layer remains.
+  - Extend the `interaction.integration.test.ts` harness:
+    - First load with data after `style.load` and `isStyleLoaded() === false`, then tiles finish. Assert layers, selection outline and area outline are present.
+    - Theme toggle while loading, then loaded. Assert layers are present once for the new generation.
+  - Do not delete or weaken any failing property. Investigate the code, the test, or the requirement.
+  - Run: `pnpm test`.
+  - _Requirements: 2.1, 2.2, 3.1, 3.2, 3.3, 3.4_
+
+- [x] 5. (Conditional) H2: light-theme contrast tokens
+  - **Run only if the user confirms low contrast manually after task 3**, by loading the light theme with H1 fixed and seeing fills hard to distinguish from Positron. If not confirmed, mark this task skipped and make no changes.
+  - **Property 3: Bug Condition** - Light-theme legibility
+  - Adjust the light-theme `border` and `noData` tokens in `skeleton/src/ui/tokens.ts` to darker grays, and/or add a token for the fill outline color. The legend and map fill must keep reading the same token (3.5).
+  - Add a pure test asserting a documented minimum contrast ratio between `lightTokens.color.noData`/`border` and the Positron land color. Record the land color and the threshold in the test file comment.
+  - Night-theme tokens and palette functions stay unchanged. Existing legend tests must pass unmodified.
+  - Run: `pnpm typecheck` and `pnpm test`.
+  - _Requirements: 1.3, 2.3, 3.5_
+
+- [x] 6. Checkpoint - Ensure all tests pass
+  - Run `pnpm typecheck` and `pnpm test` from the repo root. Both must pass.
+  - Confirm `git diff --stat -- skeleton/` shows only the files named in this plan, and that `apps/` and `.env` are untouched.
+  - Ask the user if questions arise.
+  - **Manual checks for the user** (the agent does not run dev servers):
+    - Run `pnpm dev:sunblock`. Load in the light theme with a hard refresh. Tracts, outline and the active layer appear without toggling the theme.
+    - Pick a different layer while the basemap is still loading. The picked layer shows.
+    - Toggle the theme both ways. Layers remain and the legend matches the fills.
+    - Run `pnpm dev:detours`. Load in the light theme. Place points appear. Drag the radius slider and confirm the radius outline redraws.
+    - Check the night theme in both apps. It looks the same as before.
+    - Judge contrast on the light basemap. Tell the agent if fills or outlines are hard to see, which triggers task 5.
+    - Optional diagnosis if layers are still missing: in the browser console, compare `map.isStyleLoaded()` and `map.getSource('<adapterId>')`.

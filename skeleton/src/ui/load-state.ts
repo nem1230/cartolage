@@ -18,6 +18,23 @@ export function visibleResults<R>(
   return lastReady ?? [];
 }
 
+/** Which status the ranked list area shows. */
+export type LoadStatusKind = 'initial-loading' | 'reloading' | 'error' | 'empty' | 'ready';
+
+/**
+ * Status to show for a load. A skeleton only appears before any load has succeeded;
+ * later loads keep the list and show status text.
+ */
+export function loadStatusKind<R>(
+  load: ShellLoadState<R>,
+  lastReady: readonly R[] | null,
+  isEmpty: boolean,
+): LoadStatusKind {
+  if (load.status === 'loading') return lastReady === null ? 'initial-loading' : 'reloading';
+  if (load.status === 'error') return 'error';
+  return isEmpty ? 'empty' : 'ready';
+}
+
 /**
  * Area the controls should display. After a failed reload the control keeps showing
  * the last area that loaded; otherwise it shows the requested area.

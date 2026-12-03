@@ -192,9 +192,11 @@ describe('LayerPicker markup (static check)', () => {
     expect(source).toContain('type="radio"');
   });
 
-  it('is rendered by SidePanel', () => {
+  // Task 6.1 (Req 9.6): Layer_Chips in the Legend_Card replace the rendered LayerPicker.
+  // The component stays exported, but SidePanel no longer renders it.
+  it('is no longer rendered by SidePanel, but stays exported', () => {
     const source = readFileSync(join(UI_DIR, 'SidePanel.tsx'), 'utf8');
-    expect(source).toMatch(/import \{ LayerPicker \} from '\.\/LayerPicker'/);
-    expect(source).toContain('<LayerPicker');
+    expect(source).not.toContain('<LayerPicker');
+    expect(readFileSync(join(UI_DIR, 'index.ts'), 'utf8')).toContain("export { LayerPicker } from './LayerPicker'");
   });
 });

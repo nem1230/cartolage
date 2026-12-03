@@ -82,15 +82,22 @@ describe('ItineraryPanel empty state', () => {
 });
 
 describe('ItineraryPanel with stops', () => {
-  it('marks an added Place "In itinerary" with a disabled add button, and enables others', () => {
+  it('no longer renders its own ranked list: Add and "In itinerary" come from the row action (Req 19.8)', () => {
     const a = place('a');
     const b = place('b');
     seed.collection = seeded([a]);
     const html = render([a, b]);
-    expect(html).toContain('In itinerary');
-    expect(html).toMatch(/aria-label="Add Place a · Attraction to itinerary" disabled=""/);
-    expect(html).not.toMatch(/aria-label="Add Place b · Attraction to itinerary" disabled=""/);
-    expect(html).toContain('aria-label="Add Place b · Attraction to itinerary"');
+    expect(html).not.toContain('Ranked places');
+    expect(html).not.toContain('detours-ranked');
+    expect(html).not.toContain('In itinerary');
+    expect(html).not.toMatch(/aria-label="Add Place [ab] · Attraction to /);
+    // The Stop itself is still listed in its day.
+    expect(html).toContain('data-stop-id="a"');
+  });
+
+  it('keeps the day choice for new places, labelled, next to the day controls', () => {
+    const html = render([place('a')]);
+    expect(html).toMatch(/<label class="detours-add-target">Add new places to[^<]*<select[^>]*>.*?<option value="day-1" selected="">Day 1<\/option>/);
   });
 
   it('enables the export button when stops exist', () => {
@@ -115,6 +122,125 @@ describe('ItineraryPanel with stops', () => {
   });
 });
 
+describe('ItineraryPanel list structure', () => {
+  /** Static markup without React's text-node separators, so interpolated text reads as written. */
+  const plain = (html: string): string => html.replace(/<!-- -->/g, '');
+  const three = (): PlaceItem[] => [
+    place('a', { lngLat: [-112.07, 33.45] }),
+    place('b', { lngLat: [-112.0, 33.45] }),
+    place('c', { lngLat: [-111.9, 33.45] }),
+  ];
+
+  it('groups stops by day with a Day_Color class, and numbers each stop with its day', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    const html = plain(render(stops));
+    expect(html).toContain('class="detours-day detours-day-0"');
+    expect(html).toContain('class="detours-day detours-day-1"');
+    expect(html).toContain('Day 1 · Stop 1');
+    expect(html).toContain('Day 1 · Stop 2');
+    expect(html).toContain('Day 1 · Stop 3');
+  });
+
+  it('shows one Travel_Chip between each pair of consecutive stops and none before the first', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    const html = plain(render(stops));
+    const chips = [...html.matchAll(/Travel time from previous stop"><span[^>]*aria-hidden="true"[^>]*><svg[^>]*>.*?<\/svg><\/span>(\d+) min<\/div>/g)];
+    expect(chips).toHaveLength(2);
+    // The chip is rendered inside the later rows only: before the first row's main block there is none.
+    const firstRow = html.slice(html.indexOf('data-stop-id="a"'), html.indexOf('data-stop-id="b"'));
+    expect(firstRow).not.toContain('detours-travel-chip');
+  });
+
+  it('names the move buttons by direction and label, and disables them at the ends of the day', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    const html = plain(render(stops));
+    const button = (label: string, dir: 'up' | 'down'): string => {
+      const m = html.match(new RegExp(`<button[^>]*aria-label="Move ${label} · Attraction ${dir}"[^>]*>`));
+      expect(m).not.toBeNull();
+      return m?.[0] ?? '';
+    };
+    expect(button('Place a', 'up')).toContain('disabled=""');
+    expect(button('Place a', 'down')).not.toContain('disabled=""');
+    expect(button('Place b', 'up')).not.toContain('disabled=""');
+    expect(button('Place b', 'down')).not.toContain('disabled=""');
+    expect(button('Place c', 'up')).not.toContain('disabled=""');
+    expect(button('Place c', 'down')).toContain('disabled=""');
+  });
+
+  it('offers a move-to-day select listing only the shown days with the current day selected', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    const html = plain(render(stops));
+    const selects = html.match(/<select[^>]*aria-label="Move Place a · Attraction to day"[^>]*>.*?<\/select>/);
+    expect(selects).not.toBeNull();
+    const options = selects?.[0] ?? '';
+    expect(options).toContain('<option value="day-1" selected="">Day 1</option>');
+    expect(options).toContain('<option value="day-2">Day 2</option>');
+    expect(options).not.toContain('day-3');
+  });
+
+  it('keeps the drag handle and Remove button names unchanged', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    const html = render(stops);
+    expect(html).toContain('aria-label="Reorder Place a · Attraction"');
+    expect(html).toContain('aria-label="Remove Place a · Attraction from itinerary"');
+  });
+
+  it('sets no themable inline styles', () => {
+    const stops = three();
+    seed.collection = seeded(stops);
+    expect(render(stops)).not.toMatch(/style="[^"]*(color|background|padding|margin|font|border|display)/);
+  });
+});
+
+describe('Detours stylesheet', () => {
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+
+  it('has no aria-label attribute selectors', () => {
+    expect(css).not.toMatch(/\[aria-label/);
+  });
+});
+
+describe('ItineraryPanel headings and trip preferences', () => {
+  it('adds no heading that repeats the "Itinerary" card title, and keeps the region name', () => {
+    const html = render([place('a')]);
+    expect(html).not.toMatch(/<h[1-6][^>]*>Itinerary<\/h[1-6]>/);
+    expect(html).toContain('aria-label="Itinerary"');
+  });
+  it('renders Trip preferences with the weight sliders between the day controls and Auto-plan', () => {
+    const html = render([place('a')]);
+    const at = (needle: string): number => {
+      const i = html.indexOf(needle);
+      expect({ needle, found: i >= 0 }).toEqual({ needle, found: true });
+      return i;
+    };
+    const positions = [
+      at('<legend>Days</legend>'),
+      at('Add new places to'),
+      at('<h3 class="cl-subheading detours-preferences-title">Trip preferences</h3>'),
+      at('<p class="cl-hint">Preferences rank the places and guide Auto-plan.</p>'),
+      at('aria-label="Trip preferences"'),
+      at('class="cl-weight-input"'),
+      at('Reset to defaults'),
+      at('>Auto-plan</button>'),
+    ];
+    expect([...positions].sort((x, y) => x - y)).toEqual(positions);
+    for (const label of ['Quality', 'Recent activity', 'Distance', 'Food interest', 'Attractions interest']) {
+      expect(html).toContain(`${label}: <output`);
+    }
+  });
+  it('shows no "Preferences changed" status or Update plan button on first render', () => {
+    const a = place('a');
+    seed.collection = seeded([a]);
+    const html = render([a]);
+    expect(html).toContain('<p role="status" aria-live="polite" class="detours-plan-status"></p>');
+    expect(html).not.toContain('Update plan');
+  });
+});
 describe('ItineraryPanel source', () => {
   const src = readFileSync(new URL('./ItineraryPanel.tsx', import.meta.url), 'utf8');
 

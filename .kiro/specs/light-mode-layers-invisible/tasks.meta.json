@@ -1,0 +1,196 @@
+{
+  "pbtResults": {
+    "1. Write bug condition exploration test": {
+      "status": "passed",
+      "failingExample": "(a) [\"aaa\",\"aab\"]: layerIds() = [] after data arrives with isStyleLoaded()=false. (b) [[\"aaa\",\"aab\"],0]: visible layer is ['aaa'], expected ['aab']. (c) radius 1 mi vs 1 km same center: outline source data not updated.",
+      "lastRunTimestamp": 1796170585359
+    },
+    "2. Write preservation property tests (BEFORE implementing fix)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796170690952
+    },
+    "3.4 Verify bug condition exploration test now passes": {
+      "status": "passed",
+      "lastRunTimestamp": 1796170928922
+    }
+  },
+  "executionHistory": {
+    "1. Write bug condition exploration test": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170505433
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170510777
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170593164
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170505623
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170595659
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170699573
+      }
+    ],
+    "3.1 Add the mount scheduler": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170505724
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170701978
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170749685
+      }
+    ],
+    "3.2 Extract the mount plan": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170505923
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170751872
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170800381
+      }
+    ],
+    "3.3 Wire the three `AppShell` effects": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506032
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170802564
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170863568
+      }
+    ],
+    "3.4 Verify bug condition exploration test now passes": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506122
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170865963
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170935687
+      }
+    ],
+    "3.5 Verify preservation tests still pass": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506222
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170937987
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170960305
+      }
+    ],
+    "4. Add required property and integration tests for the fix": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506322
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170962690
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796171111859
+      }
+    ],
+    "5. (Conditional) H2: light-theme contrast tokens": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506420
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796171116736
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796171119388
+      }
+    ],
+    "6. Checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170506629
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796171121797
+      },
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796171163091
+      }
+    ],
+    "3. Fix for light-mode layers not mounting while the basemap loads (H1)": [
+      {
+        "executionId": "545feb20-2d92-41cb-8252-3d19bf663aef",
+        "chatSessionId": "sess_d58035ce-390b-43a0-ada9-ff49c62a656b",
+        "timestamp": 1796170960470
+      }
+    ]
+  }
+}

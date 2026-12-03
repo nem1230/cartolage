@@ -6,7 +6,10 @@ import {
   addStop,
   collapseToDays,
   createItinerary,
+  locateStop,
   moveStop,
+  moveStopBy,
+  moveStopToDay,
   removeStop,
   scheduleDay,
 } from './itinerary-state';
@@ -143,5 +146,41 @@ describe('itinerary state operations', () => {
 
   it('scheduleDay returns no stops for an unknown day', () => {
     expect(scheduleDay(createItinerary(), 'day-9')).toEqual([]);
+  });
+});
+
+describe('single-step moves', () => {
+  it('locateStop finds a stop by day and 0-based index, or null', () => {
+    const c = build({ 'day-1': [place('a')], 'day-2': [place('b'), place('c')] });
+    expect(locateStop(c, 'c')).toEqual({ bucketId: 'day-2', index: 1 });
+    expect(locateStop(c, 'zzz')).toBeNull();
+  });
+
+  it('moveStopBy moves one position earlier or later and leaves other days alone', () => {
+    const c = build({ 'day-1': [place('a'), place('b'), place('c')], 'day-2': [place('d')] });
+    const up = moveStopBy(c, 'c', -1);
+    expect(up.ok && ids(up.value, 'day-1')).toEqual(['a', 'c', 'b']);
+    const down = moveStopBy(c, 'a', 1);
+    expect(down.ok && ids(down.value, 'day-1')).toEqual(['b', 'a', 'c']);
+    expect(down.ok && ids(down.value, 'day-2')).toEqual(['d']);
+  });
+
+  it('moveStopBy fails at the ends and for an unknown stop, leaving the itinerary unchanged', () => {
+    const c = build({ 'day-1': [place('a'), place('b')] });
+    const before = structuredClone(c);
+    expect(moveStopBy(c, 'a', -1).ok).toBe(false);
+    expect(moveStopBy(c, 'b', 1).ok).toBe(false);
+    expect(moveStopBy(c, 'zzz', 1).ok).toBe(false);
+    expect(c).toEqual(before);
+  });
+
+  it('moveStopToDay appends to the chosen day, and the current day is a no-op', () => {
+    const c = build({ 'day-1': [place('a'), place('b')], 'day-2': [place('c')] });
+    const moved = moveStopToDay(c, 'a', 'day-2');
+    expect(moved.ok && ids(moved.value, 'day-1')).toEqual(['b']);
+    expect(moved.ok && ids(moved.value, 'day-2')).toEqual(['c', 'a']);
+    const same = moveStopToDay(c, 'a', 'day-1');
+    expect(same.ok && same.value).toBe(c);
+    expect(moveStopToDay(c, 'a', 'day-9').ok).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AreaQuery } from '../area/index';
 import { useShellStore } from './store';
 
@@ -112,5 +112,77 @@ describe('useShellStore', () => {
     useShellStore.getState().setActiveLayer(null);
     expect(useShellStore.getState().activeLayerId).toBeNull();
     expect(useShellStore.getState()).toMatchObject(snapshot);
+  });
+});
+
+// Validates: Requirements 6.3, 6.4, 6.6, 12.5
+describe('card and sheet state', () => {
+  beforeEach(() => {
+    useShellStore.setState({ cardCollapsed: {}, sheetHeight: 'peek' });
+  });
+
+  it('starts with every card expanded and the sheet at peek', () => {
+    const s = useShellStore.getState();
+    expect(s.cardCollapsed).toEqual({});
+    expect(s.sheetHeight).toBe('peek');
+  });
+
+  it('toggleCard flips one card and leaves others alone', () => {
+    useShellStore.getState().toggleCard('a');
+    expect(useShellStore.getState().cardCollapsed).toEqual({ a: true });
+    useShellStore.getState().toggleCard('b');
+    useShellStore.getState().toggleCard('a');
+    expect(useShellStore.getState().cardCollapsed).toEqual({ a: false, b: true });
+  });
+
+  it('card state survives weight, selection, and theme updates', () => {
+    useShellStore.getState().toggleCard('a');
+    useShellStore.getState().resetWeights({ x: 1 });
+    useShellStore.getState().select('s');
+    useShellStore.getState().setTheme('night');
+    expect(useShellStore.getState().cardCollapsed).toEqual({ a: true });
+  });
+
+  it('cycleSheet goes peek -> half -> full -> peek', () => {
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i += 1) {
+      useShellStore.getState().cycleSheet();
+      seen.push(useShellStore.getState().sheetHeight);
+    }
+    expect(seen).toEqual(['half', 'full', 'peek', 'half']);
+  });
+});
+
+describe('reducedMotion seeding', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it('seeds from matchMedia and follows change events', async () => {
+    let onChange: ((event: { matches: boolean }) => void) | undefined;
+    vi.stubGlobal('matchMedia', (query: string) => {
+      expect(query).toBe('(prefers-reduced-motion: reduce)');
+      return {
+        matches: false,
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) => {
+          onChange = listener;
+        },
+      };
+    });
+    vi.resetModules();
+    const { useShellStore: fresh } = await import('./store');
+    expect(fresh.getState().reducedMotion).toBe(false);
+    onChange?.({ matches: true });
+    expect(fresh.getState().reducedMotion).toBe(true);
+    onChange?.({ matches: false });
+    expect(fresh.getState().reducedMotion).toBe(false);
+  });
+
+  it('does not throw without matchMedia and defaults to reduced motion', async () => {
+    vi.stubGlobal('matchMedia', undefined);
+    vi.resetModules();
+    const { useShellStore: fresh } = await import('./store');
+    expect(fresh.getState().reducedMotion).toBe(true);
   });
 });

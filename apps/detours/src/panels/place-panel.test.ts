@@ -80,12 +80,12 @@ describe('PlacePanel heading and category', () => {
     const mode = demoData ? 'demo' : 'live';
     it(`${mode}: heading is the bare name; Food line`, () => {
       const html = renderPanel(place({ demoData, category: 'food' }));
-      expect(html).toContain('<h3>Sample Cafe</h3>');
+      expect(html).toContain('<h3 class="cl-subheading">Sample Cafe</h3>');
       expect(html).toContain('<p>Food</p>');
     });
     it(`${mode}: Attraction line`, () => {
       const html = renderPanel(place({ demoData, category: 'attractions', name: 'Sample Museum' }));
-      expect(html).toContain('<h3>Sample Museum</h3>');
+      expect(html).toContain('<h3 class="cl-subheading">Sample Museum</h3>');
       expect(html).toContain('<p>Attraction</p>');
     });
   }

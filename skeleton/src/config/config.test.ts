@@ -52,6 +52,13 @@ describe('defineApp', () => {
     const config = makeConfig();
     expect(defineApp(config)).toBe(config);
   });
+  it('treats the rowActions slot as optional and does not validate it, like controls', () => {
+    const without = makeConfig();
+    expect(defineApp(without).rowActions).toBeUndefined();
+    const RowAction = (): null => null;
+    const withSlot: AppConfig<Thing> = { ...makeConfig(), rowActions: RowAction };
+    expect(defineApp(withSlot).rowActions).toBe(RowAction);
+  });
 
   it('reports a missing required field by name', () => {
     const config = makeConfig();

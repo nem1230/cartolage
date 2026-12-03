@@ -32,13 +32,13 @@ export function AboutDrawer(_props: PanelProps<TractItem>) {
   const factorRows = buildFactorRows(sunblockScoringModel.factors);
 
   return (
-    <section aria-label="About the data">
+    <section aria-label="About the data" className="sb-about">
       <button type="button" aria-expanded={open} aria-controls="about-the-data" onClick={() => setOpen((o) => !o)}>
-        {open ? 'Close: About the data' : 'About the data'}
+        {open ? 'Hide sources and limitations' : 'Show sources and limitations'}
       </button>
       {open ? (
         <div id="about-the-data">
-          <h3>Sources and assumptions</h3>
+          <h3 className="cl-subheading">Sources and assumptions</h3>
           <dl>
             {rows.map((r) => (
               <div key={r.id}>
@@ -48,7 +48,7 @@ export function AboutDrawer(_props: PanelProps<TractItem>) {
             ))}
           </dl>
 
-          <h3>Priority score factors</h3>
+          <h3 className="cl-subheading">Priority score factors</h3>
           <dl>
             {factorRows.map((r) => (
               <div key={r.id}>
@@ -58,7 +58,7 @@ export function AboutDrawer(_props: PanelProps<TractItem>) {
             ))}
           </dl>
 
-          <h3>Limitations</h3>
+          <h3 className="cl-subheading">Limitations</h3>
           <ul>
             <li>
               The City of Phoenix Shade Study layers carry no stated open license. The canopy field is derived from
@@ -82,7 +82,7 @@ export function AboutDrawer(_props: PanelProps<TractItem>) {
             <li>The solar figure is a relative 0-100 index, not an energy estimate.</li>
           </ul>
 
-          <h3>Using this with communities</h3>
+          <h3 className="cl-subheading">Using this with communities</h3>
           <p>
             Tree-planting and shade investment can raise nearby property values and contribute to displacement. Pairing
             investment with approaches such as community land trusts and renter protections is one way communities

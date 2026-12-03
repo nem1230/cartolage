@@ -1,31 +1,23 @@
-import { lightTokens, mergeTokens, nightMapTokens, useShellStore } from '@cartolage/skeleton';
-import { CATEGORY_CODE, CATEGORY_LABEL, CATEGORY_PALETTE } from '../adapters/place-item';
-import { THEME_OVERRIDE } from '../theme-override';
+import { CATEGORY_CODE, CATEGORY_LABEL } from '../adapters/place-item';
+import { CategoryIcon } from './DetoursIcons';
 
-/** Marker color key. The text is the Category cue; the swatch is decoration only. */
+/**
+ * Marker color key. The text is the Category cue; the swatch is decoration only.
+ * The swatch color comes from the `--cl-categorical-N` token through the class
+ * `detours-key-swatch-N` in index.css, so it follows the Theme with no inline style.
+ */
 export function CategoryKey() {
-  const theme = useShellStore((s) => s.theme);
-  const tokens = mergeTokens(theme === 'night' ? nightMapTokens : lightTokens, THEME_OVERRIDE);
-  const palette = tokens.palettes[CATEGORY_PALETTE];
   const items = [
-    { category: 'food', color: palette[CATEGORY_CODE.food] },
-    { category: 'attractions', color: palette[CATEGORY_CODE.attractions] },
+    { category: 'food', index: CATEGORY_CODE.food },
+    { category: 'attractions', index: CATEGORY_CODE.attractions },
   ] as const;
 
   return (
-    <ul aria-label="Marker colors" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-      {items.map(({ category, color }) => (
-        <li key={category} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span
-            aria-hidden="true"
-            style={{
-              display: 'inline-block',
-              width: '0.75rem',
-              height: '0.75rem',
-              borderRadius: '50%',
-              backgroundColor: color,
-            }}
-          />
+    <ul aria-label="Marker colors" className="detours-key">
+      {items.map(({ category, index }) => (
+        <li key={category} className="detours-key-item">
+          <span aria-hidden="true" className={`detours-key-swatch detours-key-swatch-${index}`} />
+          <CategoryIcon category={category} />
           {CATEGORY_LABEL[category]}
         </li>
       ))}

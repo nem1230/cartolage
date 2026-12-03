@@ -60,6 +60,31 @@ export function scoreToLegendClass(score: number, breaks: Breaks): LegendClassIn
   return breaks.classCount - 1;
 }
 
+/**
+ * Legend for a `categorical` layer: one class per integer index (0 to palette length - 1) that is
+ * present in `values`, in index order, colored `palette[index]`. Any other value adds "No data".
+ */
+export function buildCategoricalLegend(
+  def: LayerDef,
+  values: readonly MaybeNumber[],
+  palette: readonly string[],
+  noDataColor: string = NO_DATA_COLOR,
+): Legend {
+  const format = def.legend.format ?? ((v: number) => String(v));
+  const isIndex = (v: MaybeNumber): v is number => isFiniteValue(v) && Number.isInteger(v) && v >= 0 && v < palette.length;
+  const present = [...new Set(values.filter(isIndex))].sort((a, b) => a - b);
+  const classes: LegendClass[] = present.map((index) => ({
+    label: format(index),
+    color: palette[index] as string,
+    min: index,
+    max: index,
+  }));
+  if (values.some((v) => !isIndex(v))) {
+    classes.push({ label: NO_DATA_LABEL, color: noDataColor, noData: true });
+  }
+  return { title: def.legend.title, classes };
+}
+
 export function buildLegend(
   def: LayerDef,
   values: readonly MaybeNumber[],
