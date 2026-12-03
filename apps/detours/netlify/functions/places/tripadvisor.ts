@@ -1,5 +1,5 @@
 // Pure Terra request and response shapes. No network calls, no src/ imports.
-import { REVIEW_DATE_FIELDS } from './tripadvisor-constants'
+import { REVIEW_DATE_FIELDS, TERRA_MAX_RADIUS_MI } from './tripadvisor-constants'
 
 export const TERRA_BASE_URL = 'https://terra.tripadvisor.com/api'
 
@@ -21,7 +21,13 @@ export interface NearbyPlace {
 
 export type UpstreamOutcome =
   | { kind: 'ok'; body: unknown }
-  | { kind: 'http-error'; status: number }
+  /** `fieldErrors` is Terra's validation message, read only from a 400 body. */
+  | { kind: 'http-error'; status: number; fieldErrors?: string }
+
+/** Radius sent to the Nearby search, in miles: the requested one, capped at Terra's limit. */
+export function liveRadiusMi(radiusMi: number): number {
+  return Math.min(radiusMi, TERRA_MAX_RADIUS_MI)
+}
 
 export function buildUpstreamHeaders(env: {
   TRIPADVISOR_API_KEY?: string
@@ -39,9 +45,9 @@ export function buildNearbyUrl(
   params: { lat: number; lng: number; radiusMi: number },
   category: string,
 ): string {
-  const { lat, lng, radiusMi } = params
+  const { lat, lng } = params
   return (
-    `${TERRA_BASE_URL}/locations/nearby?lat=${lat}&lon=${lng}&radius=${radiusMi}` +
+    `${TERRA_BASE_URL}/locations/nearby?lat=${lat}&lon=${lng}&radius=${liveRadiusMi(params.radiusMi)}` +
     `&unit=MI&category=${category}&sort=rating&size=20`
   )
 }
@@ -119,6 +125,28 @@ export function parseNearbyResponse(body: unknown, category: Category): NearbyPl
     out.push(place)
   }
   return out
+}
+
+/**
+ * The messages in a Terra error body's `field_errors`, joined with "; ". Accepts a string, an
+ * array of strings or `{ message }` objects, or an object of field -> message(s). The shape is
+ * undocumented, so anything else gives undefined.
+ */
+export function parseFieldErrors(body: unknown): string | undefined {
+  if (!isRecord(body)) return undefined
+  const messages: string[] = []
+  const collect = (v: unknown): void => {
+    if (typeof v === 'string') {
+      if (v.trim() !== '') messages.push(v.trim())
+    } else if (Array.isArray(v)) {
+      for (const e of v) collect(e)
+    } else if (isRecord(v)) {
+      if (typeof v.message === 'string') collect(v.message)
+      else for (const e of Object.values(v)) collect(e)
+    }
+  }
+  collect(body.field_errors)
+  return messages.length > 0 ? messages.join('; ') : undefined
 }
 
 export function parseReviewDates(body: unknown): string[] | null {

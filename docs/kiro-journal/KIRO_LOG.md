@@ -5,7 +5,40 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
 
 **Tag vocabulary:** #spec #spec-rev #vibe #pbt #hooks #steering #agents #mcp #powers #ide #cli #web #bugfix #experiment #design #a11y #data #deploy #win #fail
 
-**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · **1890 after the Playwright e2e tests (2,110 left)**.
+**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · **1927 after the deployment fixes (2,073 left)**.
+
+---
+
+## 2026-12-03 (Thu): First deploy and live test: three problems found against the real services
+
+**Surface:** IDE    **Model:** Opus 5.5
+**Credits:** 1890 → **1927** = **37 used** (function-layout and radius-cap fixes; the config fix was by hand)    **Commits:** ____
+
+**Summary:** The first Detours deploy to Netlify and the first live Tripadvisor test turned up three problems. Unit tests and e2e tests could not catch any of them, because those tests mock the network and never run Netlify. I found each problem by testing against the real services. I fixed the Netlify config myself while debugging the deployed site. Kiro fixed the code and tests for the other two, plus the test the config fix broke.
+
+### What happened
+1. **Netlify config paths.** `apps/detours/netlify.toml` gave `functions`, `command` and `publish` relative to the app folder. Netlify reads them relative to the repo root (the base directory), so none of them resolved. I debugged this in the deployed environment and fixed it by hand (commit `45947dc`, no Kiro credits). All three paths now start at the repo root, and the build command became `pnpm --filter detours build`. That change left one Kiro policy test failing, because it still expected the old `functions = "netlify/functions"`. Kiro found it and updated the test to the new path.
+2. **Function layout.** Netlify deploys every top-level file in the functions folder as its own function. The helper modules (`places-core.ts`, `tripadvisor.ts`, `call-budget.ts`) and their tests were therefore deployed as functions too. I moved all of them into `netlify/functions/places/`, so Netlify deploys only `places/places.ts` as the `places` function. Kiro then fixed what the move broke. The import of the shared Bayesian formula needed one more `../`, and so did the policy test that checks that exact import path. Tests that read source files by path already built the path from their own folder, so they needed no change. The `/api/places` redirect needed no change either.
+3. **Terra's 5 mi radius cap.** The first live call failed: Terra's Nearby search returned HTTP 400 because the radius was over 5 miles. Our spec allowed 5–60 mi and passed the slider value straight through. Kiro made these changes:
+   - **Clamp:** `TERRA_MAX_RADIUS_MI = 5` in `tripadvisor-constants.ts`, with the live error and the date as its source. `buildNearbyUrl` sends `min(radiusMi, 5)`.
+   - **400 handling:** an upstream 400 is now its own failure (`upstream-bad-request` → 502), so the adapter falls back to demo data.
+   - **Logging:** one log line per failed upstream call, with the path (no query string, location ids masked), the status, and Terra's `field_errors` message cut to 200 characters. The key is redacted. Headers and bodies are never logged. The function had no logging before, so this is the only place that writes to the console. The static policy test now allows exactly that one `console.warn`.
+   - **Reporting the cap:** new `X-Live-Radius-Mi` and `X-Radius-Clamped` headers on every 200 response.
+   - **UI:** in live mode with a radius over 5 mi, the banner reads "Live data. Live Tripadvisor results cover 5 mi around the center (Tripadvisor limit)", and the map draws a dashed 5 mi outline. Demo mode is unchanged.
+   - **Tests:** 30 new tests for the clamp, the 400 path, the key never reaching a log line (formatter, core and handler), and the UI note and outline. Final state: `pnpm typecheck` clean, `pnpm test` 183 files / 1,564 tests, `pnpm test:e2e` 14/14.
+
+### Kiro behavior notes
+- The order mattered: each problem only showed up once the one before it was fixed. Mocked tests passed throughout, which is the case for keeping a human live test at the STOP points.
+- Kiro kept the clamp signal on the server: the client reads the coverage radius from the response headers and does not copy the constant 5. It added the note through the adapter's existing `dataLabel` hook, so the skeleton needed no change.
+- Kiro didn't add a 5 mi filter, because Terra already returns nothing outside 5 mi.
+- Two existing tests changed on purpose, and Kiro named both: the Nearby URL test (25 mi is now capped) and the adapter test that asserted Detours has no `dataLabel`.
+
+### Decisions
+- ADR-010 updated with the 5 mi cap ("Discovered Dec 3").
+- Consequence for the demo: live mode covers 5 mi around Phoenix at most. Wider radii show live picks from the center only.
+
+### Write-up tags
+#deploy #bugfix #data #win
 
 ---
 

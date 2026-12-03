@@ -7,6 +7,8 @@ import {
   buildNearbyUrl,
   buildReviewsUrl,
   buildUpstreamHeaders,
+  liveRadiusMi,
+  parseFieldErrors,
   parseNearbyResponse,
   parseReviewDates,
 } from './tripadvisor'
@@ -14,6 +16,7 @@ import {
   NEARBY_CATEGORY_ATTRACTIONS,
   NEARBY_CATEGORY_RESTAURANTS,
   REVIEW_DATE_FIELDS,
+  TERRA_MAX_RADIUS_MI,
 } from './tripadvisor-constants'
 
 // Invented Terra-shaped fields.
@@ -118,16 +121,52 @@ describe('parseReviewDates', () => {
 describe('URL builders', () => {
   it('builds the Nearby URL', () => {
     expect(
-      buildNearbyUrl({ lat: 33.4484, lng: -112.074, radiusMi: 25 }, NEARBY_CATEGORY_RESTAURANTS),
+      buildNearbyUrl({ lat: 33.4484, lng: -112.074, radiusMi: 4 }, NEARBY_CATEGORY_RESTAURANTS),
     ).toBe(
-      `${TERRA_BASE_URL}/locations/nearby?lat=33.4484&lon=-112.074&radius=25` +
+      `${TERRA_BASE_URL}/locations/nearby?lat=33.4484&lon=-112.074&radius=4` +
         `&unit=MI&category=${NEARBY_CATEGORY_RESTAURANTS}&sort=rating&size=20`,
     )
+  })
+
+  it('caps the Nearby radius at Terra\'s 5 mi limit', () => {
+    expect(TERRA_MAX_RADIUS_MI).toBe(5)
+    const cases: [number, number][] = [
+      [2.5, 2.5],
+      [5, 5],
+      [5.01, 5],
+      [25, 5],
+      [60, 5],
+    ]
+    for (const [requested, sent] of cases) {
+      expect(liveRadiusMi(requested)).toBe(sent)
+      const url = new URL(buildNearbyUrl({ lat: 33.4484, lng: -112.074, radiusMi: requested }, NEARBY_CATEGORY_ATTRACTIONS))
+      expect(url.searchParams.get('radius')).toBe(String(sent))
+      expect(url.searchParams.get('unit')).toBe('MI')
+    }
   })
 
   it('builds the reviews URL with an encoded id', () => {
     expect(buildReviewsUrl('123')).toBe('https://terra.tripadvisor.com/api/locations/123/reviews?size=5')
     expect(buildReviewsUrl('a/b c')).toBe(`${TERRA_BASE_URL}/locations/a%2Fb%20c/reviews?size=5`)
+  })
+})
+
+describe('parseFieldErrors', () => {
+  // Invented messages in the shapes the parser accepts.
+  it('reads a string, an array, or a field map', () => {
+    expect(parseFieldErrors({ field_errors: 'sample limit message' })).toBe('sample limit message')
+    expect(
+      parseFieldErrors({ field_errors: [{ field: 'radius', message: 'too big' }, 'other problem'] }),
+    ).toBe('too big; other problem')
+    expect(parseFieldErrors({ field_errors: { radius: ['too big'], unit: 'bad unit' } })).toBe(
+      'too big; bad unit',
+    )
+  })
+
+  it('gives undefined without usable field_errors', () => {
+    for (const body of [null, 'x', {}, { field_errors: [] }, { field_errors: 7 }, { field_errors: '  ' }]) {
+      expect(parseFieldErrors(body)).toBeUndefined()
+    }
   })
 })
 

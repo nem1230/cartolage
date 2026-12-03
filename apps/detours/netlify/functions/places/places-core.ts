@@ -14,6 +14,8 @@ import {
   buildNearbyUrl,
   buildReviewsUrl,
   buildUpstreamHeaders,
+  liveRadiusMi,
+  parseFieldErrors,
   parseNearbyResponse,
   parseReviewDates,
   type Category,
@@ -24,6 +26,7 @@ import {
   NEARBY_CATEGORY_ATTRACTIONS,
   NEARBY_CATEGORY_RESTAURANTS,
 } from './tripadvisor-constants'
+import { formatUpstreamFailure } from './upstream-log'
 
 export interface RequestParams {
   lat: number
@@ -38,6 +41,8 @@ export type PlacesStatus =
   | 'ok'
   | 'rate-limited'
   | 'upstream-auth'
+  /** No Nearby call succeeded and at least one was rejected with HTTP 400. */
+  | 'upstream-bad-request'
   | 'all-nearby-failed'
   | 'deadline-exceeded'
 
@@ -48,6 +53,10 @@ export interface PlacesResult {
   upstreamCalls: number
   /** True only for status 'ok' with the deadline reached or budget-skipped reviews. */
   partial: boolean
+  /** Radius sent to the Nearby search, in miles (the request's, capped at Terra's limit). */
+  liveRadiusMi: number
+  /** True when `liveRadiusMi` is smaller than the requested radius. */
+  radiusClamped: boolean
 }
 
 export interface PlacesDeps {
@@ -59,6 +68,8 @@ export interface PlacesDeps {
   env: { TRIPADVISOR_API_KEY?: string; TRIPADVISOR_REFERER?: string }
   deadline: Deadline
   maxCalls?: number
+  /** Receives one line per non-OK upstream response. See `upstream-log.ts` for what it holds. */
+  log?: (line: string) => void
 }
 
 const CONCURRENCY = 2
@@ -184,15 +195,28 @@ export async function runPlacesRequest(
   params: RequestParams,
   deps: PlacesDeps,
 ): Promise<PlacesResult> {
-  const { fetchImpl, env, deadline, maxCalls = 20 } = deps
+  const { fetchImpl, env, deadline, maxCalls = 20, log } = deps
   const budget = createCallBudget(maxCalls)
   const headers = buildUpstreamHeaders(env)
+  const searchRadiusMi = liveRadiusMi(params.radiusMi)
+  const radiusInfo = { liveRadiusMi: searchRadiusMi, radiusClamped: searchRadiusMi < params.radiusMi }
 
   const makeTask = (url: string): BudgetedTask<UpstreamOutcome> => ({
     async run(signal) {
       const res = await fetchImpl(url, { headers, signal })
-      if (!res.ok) return { kind: 'http-error', status: res.status }
-      return { kind: 'ok', body: await res.json() }
+      if (res.ok) return { kind: 'ok', body: await res.json() }
+      let fieldErrors: string | undefined
+      if (res.status === 400) {
+        try {
+          fieldErrors = parseFieldErrors(await res.json())
+        } catch {
+          fieldErrors = undefined
+        }
+      }
+      log?.(formatUpstreamFailure({ url, status: res.status, fieldErrors }, [env.TRIPADVISOR_API_KEY]))
+      return fieldErrors === undefined
+        ? { kind: 'http-error', status: res.status }
+        : { kind: 'http-error', status: res.status, fieldErrors }
     },
   })
   const runOpts = { concurrency: CONCURRENCY, timeoutMs: TIMEOUT_MS, budget, deadline, shouldStop }
@@ -205,6 +229,7 @@ export async function runPlacesRequest(
     status,
     upstreamCalls: budget.used,
     partial: false,
+    ...radiusInfo,
   })
 
   // Phase 1: two Nearby calls.
@@ -221,7 +246,9 @@ export async function runPlacesRequest(
   const restaurants = isOk(rRes) ? parseNearbyResponse(rRes.body, 'food') : []
   const attractions = isOk(aRes) ? parseNearbyResponse(aRes.body, 'attractions') : []
   if (!isOk(rRes) && !isOk(aRes)) {
-    return fail(phase1.stoppedBy === 'deadline' ? 'deadline-exceeded' : 'all-nearby-failed')
+    if (phase1.stoppedBy === 'deadline') return fail('deadline-exceeded')
+    const badRequest = [rRes, aRes].some((r) => isOutcome(r) && r.kind === 'http-error' && r.status === 400)
+    return fail(badRequest ? 'upstream-bad-request' : 'all-nearby-failed')
   }
 
   const kept = keepPlaces(restaurants, attractions, params, params.radiusMi)
@@ -253,5 +280,6 @@ export async function runPlacesRequest(
     collection: assembleResponse(kept, reviewDatesById),
     upstreamCalls: budget.used,
     partial: deadlineReached || budgetSkipped,
+    ...radiusInfo,
   }
 }

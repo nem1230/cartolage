@@ -186,3 +186,48 @@ describe('handler: deadline is measured from the start of the request', () => {
     expect(res.status).toBe(502)
   })
 })
+
+describe('handler: Terra radius cap', () => {
+  const okFetch = () =>
+    vi.fn(async (url: string | URL | Request) => {
+      const u = String(url)
+      return jsonOk(u.includes('/reviews') ? { data: [] } : nearbyBody(u.includes('ATTRACTION') ? 'a' : 'r'))
+    })
+
+  it('sends radius=5 and reports the cap on a 200', async () => {
+    const fetchMock = okFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    const res = await handler(req(QUERY)) // radiusMi=30
+    expect(res.status).toBe(200)
+    expect(res.headers.get('X-Radius-Clamped')).toBe('true')
+    expect(res.headers.get('X-Live-Radius-Mi')).toBe('5')
+    const nearby = fetchMock.mock.calls.map((c) => new URL(String(c[0]))).filter((u) => u.pathname.endsWith('/nearby'))
+    expect(nearby).toHaveLength(2)
+    for (const u of nearby) expect(u.searchParams.get('radius')).toBe('5')
+  })
+
+  it('reports no cap at 5 mi', async () => {
+    vi.stubGlobal('fetch', okFetch())
+    const res = await handler(req('lat=33.4484&lng=-112.074&radiusMi=5'))
+    expect(res.headers.get('X-Radius-Clamped')).toBe('false')
+    expect(res.headers.get('X-Live-Radius-Mi')).toBe('5')
+  })
+})
+
+describe('handler: upstream 400', () => {
+  it('maps a 400 on both Nearby calls to 502 and logs without the key', async () => {
+    vi.stubEnv('TRIPADVISOR_API_KEY', 'invented-key-55aa')
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const body = { field_errors: [{ field: 'radius', message: 'sample limit message invented-key-55aa' }] }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 400 })))
+    const res = await handler(req(QUERY))
+    expect(res.status).toBe(502)
+    expect(((await res.json()) as { error: string }).error).toBe('Upstream rejected the search parameters')
+    expect(res.headers.get('X-Upstream-Calls')).toBe('2')
+    expect(warn).toHaveBeenCalledTimes(2)
+    for (const [line] of warn.mock.calls) {
+      expect(line).toMatch(/^places: upstream \/api\/locations\/nearby -> 400 field_errors="sample limit message/)
+      expect(String(line)).not.toContain('invented-key-55aa')
+    }
+  })
+})

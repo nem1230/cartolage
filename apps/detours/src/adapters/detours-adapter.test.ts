@@ -6,6 +6,7 @@ import { AdapterValidationError, createAdapterRegistry } from '@cartolage/skelet
 import type { AreaQuery } from '@cartolage/skeleton';
 import { createDetoursAdapter, DETOURS_ATTRIBUTION, enrichAndFilter } from './detours-adapter';
 import { detoursScoringModel } from '../scoring-model';
+import { getLiveCoverage, setLiveCoverage } from '../live-coverage';
 
 // Invented sample data only. `fetch` is stubbed; the network is never used.
 
@@ -74,6 +75,7 @@ const load = (area: AreaQuery) =>
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  setLiveCoverage(null);
 });
 
 describe('request URL', () => {
@@ -109,9 +111,9 @@ describe('live mode', () => {
     expect(result.dataMode).toBe('live');
     expect(result.source).toBe('live');
     expect(result.data.features).toHaveLength(2);
-    // Detours keeps the shell's default banner text ("Live data" here, the demo text in demo mode).
+    // Without a capped radius Detours keeps the shell's default banner text ("Live data").
     expect('dataLabel' in result).toBe(false);
-    expect(createDetoursAdapter(detoursScoringModel).dataLabel).toBeUndefined();
+    expect(getLiveCoverage()).toBeNull();
   });
 
   it('keeps a partial 200 live, with recency_value null where review_dates is null', async () => {
@@ -129,6 +131,43 @@ describe('live mode', () => {
     const byId = new Map(result.data.features.map((f) => [f.id, f.properties]));
     expect(byId.get(1)?.recency_value).toBeNull();
     expect(typeof byId.get(2)?.recency_value).toBe('number');
+  });
+});
+
+describe('capped live search radius', () => {
+  const NOTE = 'Live Tripadvisor results cover 5 mi around the center (Tripadvisor limit)';
+  const clampedResponse = (clamped: string, liveRadius = '5') => () =>
+    json(collection(liveFeature({ id: 1, at: PHOENIX, category: 'food' })), {
+      headers: { 'Content-Type': 'application/json', 'X-Radius-Clamped': clamped, 'X-Live-Radius-Mi': liveRadius },
+    });
+
+  it('adds the note to the live data label and records the 5 mi circle', async () => {
+    stubFetch(clampedResponse('true'));
+    const result = await load(radiusMi(25));
+    expect(result.dataMode).toBe('live');
+    expect(result.dataLabel).toBe(`Live data. ${NOTE}`);
+    expect(getLiveCoverage()).toEqual({ center: PHOENIX, radiusMi: 5 });
+  });
+
+  it('shows no note when the radius was not capped or the header is malformed', async () => {
+    for (const [clamped, live] of [['false', '5'], ['true', 'abc'], ['true', '0']] as const) {
+      setLiveCoverage({ center: PHOENIX, radiusMi: 5 });
+      stubFetch(clampedResponse(clamped, live));
+      const result = await load(radiusMi(25));
+      expect('dataLabel' in result).toBe(false);
+      expect(getLiveCoverage()).toBeNull();
+    }
+  });
+
+  it('clears the note and circle when demo data is shown', async () => {
+    stubFetch(clampedResponse('true'));
+    await load(radiusMi(25));
+    expect(getLiveCoverage()).not.toBeNull();
+    stubFetch(() => new Response('{}', { status: 502 }));
+    const result = await load(radiusMi(25));
+    expect(result.dataMode).toBe('demo');
+    expect('dataLabel' in result).toBe(false);
+    expect(getLiveCoverage()).toBeNull();
   });
 });
 

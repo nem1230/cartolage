@@ -28,6 +28,7 @@ ADR-009 designed the Detours live function against the Tripadvisor **Content API
 - Simpler function: 12 calls instead of 69, and no ring-point ordering approximation.
 - Live mode shows at most the top 20 rated places per category within the radius. At large radii, that means the best-rated places, not every place.
 - **Open checks at STOP 3:** confirm Terra category values (`RESTAURANT` / `ATTRACTION` assumed, from a third-party capture dated 2026-07-05), the review published-date field name, and Terra's display and caching terms (attribution, non-Tripadvisor maps, storage).
+- **Discovered Dec 3:** Terra's Nearby search rejects any radius over 5 mi (HTTP 400, found in the first live test). The function now sends at most 5 mi, so live results never reach past 5 mi from the center. The UI says so with a banner note and a dashed 5 mi outline. Demo mode still covers the full radius.
 - Write-up angle: the provider retired its API mid-hackathon. Spec-first review caught it **before** implementation, and re-targeting cost one design revision instead of a rewrite.
 
 ## Kiro's role

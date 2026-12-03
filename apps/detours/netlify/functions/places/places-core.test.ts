@@ -116,6 +116,7 @@ async function run(
     maxCalls?: number
     deadlineMs?: number
     params?: RequestParams
+    log?: (line: string) => void
   } = {},
 ): Promise<{ result: PlacesResult; calls: Call[]; deadlineAt: number }> {
   const { fetchImpl, calls } = makeFetch(respond)
@@ -125,6 +126,7 @@ async function run(
     env: opts.env ?? { TRIPADVISOR_API_KEY: 'test-key' },
     deadline: { atMs: deadlineAt, now: Date.now },
     ...(opts.maxCalls !== undefined ? { maxCalls: opts.maxCalls } : {}),
+    ...(opts.log !== undefined ? { log: opts.log } : {}),
   }
   let done = false
   const promise = runPlacesRequest(opts.params ?? PARAMS, deps).finally(() => {
@@ -439,6 +441,86 @@ describe('assembleResponse', () => {
       const props = f.properties as Record<string, unknown>
       expect(props.demo_data).toBe(false)
       expect(props.review_dates).toBeNull()
+    }
+  })
+})
+
+describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
+  // An invented key; the test checks it never reaches a log line.
+  const KEY = 'invented-key-7f3a9c'
+  const LIMIT_MESSAGE = '`radius` cannot be greater than 5.0 MI'
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(START_MS)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it.each([
+    [30, 5, true],
+    [5, 5, false],
+  ])('requested %i mi: Nearby radius %i, clamped %s', async (radiusMi, sent, clamped) => {
+    const { result, calls } = await run(FULL, { params: { ...CENTER, radiusMi } })
+    for (const c of calls.filter((x) => isNearby(x.url))) {
+      expect(new URL(c.url).searchParams.get('radius')).toBe(String(sent))
+    }
+    expect(result.liveRadiusMi).toBe(sent)
+    expect(result.radiusClamped).toBe(clamped)
+  })
+
+  it('maps a 400 on both Nearby calls to upstream-bad-request and logs one line per call', async () => {
+    const lines: string[] = []
+    const { result, calls } = await run(
+      (url) => (isNearby(url) ? { status: 400, body: { field_errors: [{ field: 'radius', message: LIMIT_MESSAGE }] } } : FULL(url)),
+      { log: (l) => lines.push(l) },
+    )
+    expect(result.status).toBe('upstream-bad-request')
+    expect(result.collection).toBeUndefined()
+    expect(calls).toHaveLength(2)
+    expect(lines).toHaveLength(2)
+    for (const line of lines) {
+      expect(line).toBe(`places: upstream /api/locations/nearby -> 400 field_errors="${LIMIT_MESSAGE}"`)
+    }
+  })
+
+  it('keeps the other category when only one Nearby call gets a 400', async () => {
+    const { result } = await run((url) =>
+      isNearby(url) && isRestaurants(url) ? { status: 400, body: {} } : FULL(url),
+    )
+    expect(result.status).toBe('ok')
+  })
+
+  it('logs path and status for other failures, with the location id masked', async () => {
+    const lines: string[] = []
+    await run((url) => (isNearby(url) ? FULL(url) : { status: 500 }), { log: (l) => lines.push(l) })
+    expect(lines.length).toBeGreaterThan(0)
+    for (const line of lines) expect(line).toBe('places: upstream /api/locations/{id}/reviews -> 500')
+  })
+
+  it('never logs the key, headers, query string, or a full body', async () => {
+    const lines: string[] = []
+    const longTail = 'x'.repeat(500)
+    const body = {
+      field_errors: { radius: `${LIMIT_MESSAGE} (key ${KEY}) ${longTail}` },
+      other: 'Sample body text that must stay out of logs',
+    }
+    await run((url) => (isNearby(url) ? { status: 400, body } : FULL(url)), {
+      env: { TRIPADVISOR_API_KEY: KEY, TRIPADVISOR_REFERER: 'https://example.test/' },
+      log: (l) => lines.push(l),
+    })
+    expect(lines).toHaveLength(2)
+    for (const line of lines) {
+      expect(line).not.toContain(KEY)
+      expect(line).not.toContain('X-API-Key')
+      expect(line).not.toContain('example.test')
+      expect(line).not.toContain('?')
+      expect(line).not.toContain('Sample body text')
+      expect(line).not.toContain('\n')
+      const message = /field_errors="([^"]*)"/.exec(line)?.[1] ?? ''
+      expect(message.length).toBe(200)
+      expect(message.startsWith(LIMIT_MESSAGE)).toBe(true)
     }
   })
 })
