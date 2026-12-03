@@ -12,27 +12,27 @@ function render(area: AreaQuery): string {
 }
 
 describe('RadiusControl', () => {
-  const radiusArea: AreaQuery = { kind: 'radius', center: PHOENIX_CENTER, radius: 40, unit: 'mi' };
+  const radiusArea: AreaQuery = { kind: 'radius', center: PHOENIX_CENTER, radius: 8, unit: 'mi' };
 
-  it('renders a range input with min 5, max 60, step 5', () => {
+  it('renders a range input with min 5, max 10, step 1', () => {
     const html = render(radiusArea);
     expect(html).toContain('type="range"');
     expect(html).toContain('min="5"');
-    expect(html).toContain('max="60"');
-    expect(html).toContain('step="5"');
+    expect(html).toContain('max="10"');
+    expect(html).toContain('step="1"');
   });
 
   it('shows the "N mi" label and accessible label', () => {
     const html = render(radiusArea);
-    expect(html).toContain('40 mi');
-    expect(html).toContain('aria-valuetext="40 mi"');
+    expect(html).toContain('8 mi');
+    expect(html).toContain('aria-valuetext="8 mi"');
     expect(html).toContain('<label for="detours-radius">Search radius:');
     expect(html).toContain('id="detours-radius"');
   });
 
-  it('shows 25 when the area is not a radius', () => {
+  it('shows the 5 mi default when the area is not a radius', () => {
     const html = render({ kind: 'bbox', bbox: [-113, 33, -111, 34] } as AreaQuery);
-    expect(html).toContain('25 mi');
-    expect(html).toContain('value="25"');
+    expect(html).toContain('5 mi');
+    expect(html).toContain('value="5"');
   });
 });

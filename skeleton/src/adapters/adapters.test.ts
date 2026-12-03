@@ -106,6 +106,42 @@ describe('adapter registry data label', () => {
     expect(result.source).toBe('fallback');
     expect('dataLabel' in result).toBe(false);
   });
+  it("puts the fallback's own dataLabel on fallback data, read after its load", async () => {
+    let reason = 'unknown';
+    const reg = createAdapterRegistry([
+      {
+        id: 'sample',
+        label: 'Sample',
+        attribution: 'Invented Sample Source',
+        dataLabel: 'Fetched label',
+        fetch: async () => {
+          reason = 'too far';
+          throw new Error('not available');
+        },
+        fallback: { id: 'fb', dataLabel: () => `Fallback: ${reason}`, load: async () => sample('fb') },
+      },
+    ]);
+    const result = await reg.load('sample', area);
+    expect(result.source).toBe('fallback');
+    expect(result.dataMode).toBe('demo');
+    expect(result.dataLabel).toBe('Fallback: too far');
+  });
+  it('has no dataLabel on fallback data when the fallback label is empty or undefined', async () => {
+    for (const dataLabel of [undefined, '', () => undefined]) {
+      const reg = createAdapterRegistry([
+        {
+          id: 'sample',
+          label: 'Sample',
+          attribution: 'Invented Sample Source',
+          fetch: async () => {
+            throw new Error('network down');
+          },
+          fallback: { id: 'fb', dataLabel, load: async () => sample('fb') },
+        },
+      ]);
+      expect('dataLabel' in (await reg.load('sample', area))).toBe(false);
+    }
+  });
 });
 describe('adapter registry data mode', () => {
   it('fixture-only adapter defaults to demo', async () => {

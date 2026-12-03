@@ -6,6 +6,12 @@ export interface FallbackSource<P> {
   id: string;
   /** Default 'demo'. */
   dataMode?: DataMode;
+  /**
+   * Banner text while this fallback's data is shown, in place of the default for its mode (for
+   * example the app's `demoBannerText`). A function is read after each successful fallback load,
+   * so the text can depend on why the fallback ran. Return `undefined` to keep the default.
+   */
+  dataLabel?: string | (() => string | undefined);
   load(opts?: { signal?: AbortSignal }): Promise<GeoJSON.FeatureCollection<GeoJSON.Geometry, P>>;
 }
 

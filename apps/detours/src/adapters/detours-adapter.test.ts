@@ -4,14 +4,19 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdapterValidationError, createAdapterRegistry } from '@cartolage/skeleton';
 import type { AreaQuery } from '@cartolage/skeleton';
-import { createDetoursAdapter, DETOURS_ATTRIBUTION, enrichAndFilter } from './detours-adapter';
+import {
+  createDetoursAdapter,
+  DETOURS_ATTRIBUTION,
+  enrichAndFilter,
+  LiveRadiusTooLargeError,
+  RADIUS_TOO_LARGE_BANNER,
+} from './detours-adapter';
 import { detoursScoringModel } from '../scoring-model';
-import { getLiveCoverage, setLiveCoverage } from '../live-coverage';
 
 // Invented sample data only. `fetch` is stubbed; the network is never used.
 
 const PHOENIX: [number, number] = [-112.074, 33.4484];
-const TEMPE: [number, number] = [-111.94, 33.4255]; // about 8 mi from Phoenix
+const NEAR: [number, number] = [-112.02, 33.4484]; // about 3 mi from Phoenix, inside the 5 mi live limit
 const FLAGSTAFF: [number, number] = [-111.65, 35.2]; // well over 100 mi away
 
 const radiusMi = (radius: number): AreaQuery => ({ kind: 'radius', center: PHOENIX, radius, unit: 'mi' });
@@ -49,7 +54,7 @@ const demoFeature = (spec: Omit<FeatureSpec, 'extra'> & { extra?: Record<string,
   feature({ ...spec, extra: { osm_id: 9000 + spec.id, demo_data: true, ...spec.extra } });
 
 const DEMO_FILE = collection(
-  demoFeature({ id: 1, at: TEMPE, category: 'food' }),
+  demoFeature({ id: 1, at: NEAR, category: 'food' }),
   demoFeature({ id: 2, at: FLAGSTAFF, category: 'attractions' }),
   demoFeature({ id: 3, at: PHOENIX, category: 'attractions' }),
 );
@@ -75,25 +80,24 @@ const load = (area: AreaQuery) =>
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
-  setLiveCoverage(null);
 });
 
 describe('request URL', () => {
   it('carries lat, lng, and radiusMi', async () => {
-    const mock = stubFetch(() => json(collection(liveFeature({ id: 1, at: TEMPE, category: 'food' }))));
-    await load(radiusMi(25));
+    const mock = stubFetch(() => json(collection(liveFeature({ id: 1, at: NEAR, category: 'food' }))));
+    await load(radiusMi(5));
     const url = new URL(String(mock.mock.calls[0]?.[0]), 'http://localhost');
     expect(url.pathname).toBe('/api/places');
     expect(url.searchParams.get('lat')).toBe('33.4484');
     expect(url.searchParams.get('lng')).toBe('-112.074');
-    expect(url.searchParams.get('radiusMi')).toBe('25');
+    expect(url.searchParams.get('radiusMi')).toBe('5');
   });
 
   it('converts a km radius to miles', async () => {
-    const mock = stubFetch(() => json(collection(liveFeature({ id: 1, at: TEMPE, category: 'food' }))));
-    await load({ kind: 'radius', center: PHOENIX, radius: 40.2336, unit: 'km' });
+    const mock = stubFetch(() => json(collection(liveFeature({ id: 1, at: NEAR, category: 'food' }))));
+    await load({ kind: 'radius', center: PHOENIX, radius: 8.04672, unit: 'km' });
     const url = new URL(String(mock.mock.calls[0]?.[0]), 'http://localhost');
-    expect(Number(url.searchParams.get('radiusMi'))).toBeCloseTo(25, 6);
+    expect(Number(url.searchParams.get('radiusMi'))).toBeCloseTo(5, 6);
   });
 });
 
@@ -102,31 +106,30 @@ describe('live mode', () => {
     stubFetch(() =>
       json(
         collection(
-          liveFeature({ id: 1, at: TEMPE, category: 'food' }),
+          liveFeature({ id: 1, at: NEAR, category: 'food' }),
           liveFeature({ id: 2, at: PHOENIX, category: 'attractions' }),
         ),
       ),
     );
-    const result = await load(radiusMi(25));
+    const result = await load(radiusMi(5));
     expect(result.dataMode).toBe('live');
     expect(result.source).toBe('live');
     expect(result.data.features).toHaveLength(2);
-    // Without a capped radius Detours keeps the shell's default banner text ("Live data").
+    // Detours keeps the shell's default banner text ("Live data").
     expect('dataLabel' in result).toBe(false);
-    expect(getLiveCoverage()).toBeNull();
   });
 
   it('keeps a partial 200 live, with recency_value null where review_dates is null', async () => {
     stubFetch((_url) =>
       json(
         collection(
-          liveFeature({ id: 1, at: TEMPE, category: 'food', extra: { review_dates: null } }),
+          liveFeature({ id: 1, at: NEAR, category: 'food', extra: { review_dates: null } }),
           liveFeature({ id: 2, at: PHOENIX, category: 'attractions' }),
         ),
         { headers: { 'Content-Type': 'application/json', 'X-Partial': 'true' } },
       ),
     );
-    const result = await load(radiusMi(25));
+    const result = await load(radiusMi(5));
     expect(result.dataMode).toBe('live');
     const byId = new Map(result.data.features.map((f) => [f.id, f.properties]));
     expect(byId.get(1)?.recency_value).toBeNull();
@@ -134,40 +137,53 @@ describe('live mode', () => {
   });
 });
 
-describe('capped live search radius', () => {
-  const NOTE = 'Live Tripadvisor results cover 5 mi around the center (Tripadvisor limit)';
-  const clampedResponse = (clamped: string, liveRadius = '5') => () =>
-    json(collection(liveFeature({ id: 1, at: PHOENIX, category: 'food' })), {
-      headers: { 'Content-Type': 'application/json', 'X-Radius-Clamped': clamped, 'X-Live-Radius-Mi': liveRadius },
-    });
+describe('live radius limit (5 mi)', () => {
+  const liveOk = () => json(collection(liveFeature({ id: 1, at: PHOENIX, category: 'food' })));
 
-  it('adds the note to the live data label and records the 5 mi circle', async () => {
-    stubFetch(clampedResponse('true'));
-    const result = await load(radiusMi(25));
-    expect(result.dataMode).toBe('live');
-    expect(result.dataLabel).toBe(`Live data. ${NOTE}`);
-    expect(getLiveCoverage()).toEqual({ center: PHOENIX, radiusMi: 5 });
+  it.each([6, 10])('over the limit (%i mi): demo data, no places request, the radius banner', async (radius) => {
+    const mock = stubFetch(liveOk);
+    const result = await load(radiusMi(radius));
+    expect(result.dataMode).toBe('demo');
+    expect(result.source).toBe('fallback');
+    expect(result.dataLabel).toBe(RADIUS_TOO_LARGE_BANNER);
+    expect(mock.mock.calls.map((c) => String(c[0])).some((u) => u.startsWith('/api/places'))).toBe(false);
   });
 
-  it('shows no note when the radius was not capped or the header is malformed', async () => {
-    for (const [clamped, live] of [['false', '5'], ['true', 'abc'], ['true', '0']] as const) {
-      setLiveCoverage({ center: PHOENIX, radiusMi: 5 });
-      stubFetch(clampedResponse(clamped, live));
-      const result = await load(radiusMi(25));
+  it('has the requested banner text', () => {
+    expect(RADIUS_TOO_LARGE_BANNER).toBe(
+      'Tripadvisor data is only available with radius of 5 miles or fewer. A value over 5 miles utilizes demo data',
+    );
+  });
+
+  it('fetch rejects with LiveRadiusTooLargeError before any request', async () => {
+    const mock = stubFetch(liveOk);
+    const err = await createDetoursAdapter(detoursScoringModel).fetch!(radiusMi(7)).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(LiveRadiusTooLargeError);
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it('at exactly 5 mi (or 8.04672 km) asks for live data and shows it with the default banner', async () => {
+    for (const area of [radiusMi(5), { kind: 'radius', center: PHOENIX, radius: 8.04672, unit: 'km' } as AreaQuery]) {
+      stubFetch(liveOk);
+      const result = await load(area);
+      expect(result.dataMode).toBe('live');
       expect('dataLabel' in result).toBe(false);
-      expect(getLiveCoverage()).toBeNull();
     }
   });
 
-  it('clears the note and circle when demo data is shown', async () => {
-    stubFetch(clampedResponse('true'));
-    await load(radiusMi(25));
-    expect(getLiveCoverage()).not.toBeNull();
+  it('within the limit, a failed live request keeps the default demo banner', async () => {
     stubFetch(() => new Response('{}', { status: 502 }));
-    const result = await load(radiusMi(25));
+    const result = await load(radiusMi(5));
     expect(result.dataMode).toBe('demo');
     expect('dataLabel' in result).toBe(false);
-    expect(getLiveCoverage()).toBeNull();
+  });
+
+  it('switches the banner back when the radius returns under the limit', async () => {
+    stubFetch(() => new Response('{}', { status: 503 }));
+    const adapter = createDetoursAdapter(detoursScoringModel);
+    const registry = createAdapterRegistry([adapter]);
+    expect((await registry.load('detours-places', radiusMi(10))).dataLabel).toBe(RADIUS_TOO_LARGE_BANNER);
+    expect('dataLabel' in (await registry.load('detours-places', radiusMi(5)))).toBe(false);
   });
 });
 
@@ -176,7 +192,7 @@ describe('fallback to demo', () => {
     const result = await load(area);
     expect(result.dataMode).toBe('demo');
     expect(result.source).toBe('fallback');
-    // Flagstaff is outside a 25 mi radius; Tempe and Phoenix are inside.
+    // Flagstaff is outside a 5 mi radius; NEAR and Phoenix are inside.
     expect(result.data.features.map((f) => f.id).sort()).toEqual([1, 3]);
   };
 
@@ -184,12 +200,12 @@ describe('fallback to demo', () => {
     stubFetch(() => {
       throw new TypeError('network down');
     });
-    await expectDemo(radiusMi(25));
+    await expectDemo(radiusMi(5));
   });
 
   it.each([429, 502, 503])('falls back on HTTP %i', async (status) => {
     stubFetch(() => new Response('{}', { status }));
-    await expectDemo(radiusMi(25));
+    await expectDemo(radiusMi(5));
   });
 
   it('falls back when the registry timeout elapses', async () => {
@@ -200,7 +216,7 @@ describe('fallback to demo', () => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
         }) as unknown as Response,
     );
-    const pending = load(radiusMi(25));
+    const pending = load(radiusMi(5));
     await vi.advanceTimersByTimeAsync(8000);
     const result = await pending;
     expect(result.dataMode).toBe('demo');
@@ -210,10 +226,10 @@ describe('fallback to demo', () => {
 
 describe('validation', () => {
   it('throws AdapterValidationError naming "detours-places" when a required property is missing', async () => {
-    const bad = collection(liveFeature({ id: 1, at: TEMPE, category: 'food', omit: 'rating' }));
+    const bad = collection(liveFeature({ id: 1, at: NEAR, category: 'food', omit: 'rating' }));
     stubFetch(() => json(bad));
     const adapter = createDetoursAdapter(detoursScoringModel);
-    const err = await adapter.fetch!(radiusMi(25)).catch((e: unknown) => e);
+    const err = await adapter.fetch!(radiusMi(5)).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AdapterValidationError);
     expect((err as AdapterValidationError).adapterId).toBe('detours-places');
     expect((err as AdapterValidationError).message).toContain('"rating"');
@@ -223,7 +239,7 @@ describe('validation', () => {
 describe('demo and category_code derivation', () => {
   it('sets location_id from osm_id for demo features', async () => {
     stubFetch(() => new Response('{}', { status: 503 }));
-    const result = await load(radiusMi(25));
+    const result = await load(radiusMi(5));
     const byId = new Map(result.data.features.map((f) => [f.id, f.properties]));
     expect(byId.get(1)?.location_id).toBe('9001');
     expect(byId.get(3)?.location_id).toBe('9003');
@@ -233,13 +249,13 @@ describe('demo and category_code derivation', () => {
     stubFetch(() =>
       json(
         collection(
-          liveFeature({ id: 1, at: TEMPE, category: 'food', extra: { category_code: 1 } }),
+          liveFeature({ id: 1, at: NEAR, category: 'food', extra: { category_code: 1 } }),
           liveFeature({ id: 2, at: PHOENIX, category: 'attractions', extra: { category_code: 'nope' } }),
           liveFeature({ id: 3, at: PHOENIX, category: 'food' }),
         ),
       ),
     );
-    const result = await load(radiusMi(25));
+    const result = await load(radiusMi(5));
     const code = (id: number) => result.data.features.find((f) => f.id === id)?.properties.category_code;
     expect(code(1)).toBe(0);
     expect(code(2)).toBe(1);
@@ -248,10 +264,10 @@ describe('demo and category_code derivation', () => {
 
   it('derives category_code on the demo path, overwriting bad values', async () => {
     const dirty = collection(
-      demoFeature({ id: 1, at: TEMPE, category: 'food', extra: { category_code: 1 } }),
+      demoFeature({ id: 1, at: NEAR, category: 'food', extra: { category_code: 1 } }),
       demoFeature({ id: 2, at: PHOENIX, category: 'attractions', extra: { category_code: 'x' } }),
     );
-    const out = enrichAndFilter(dirty, { kind: 'radius', center: PHOENIX, radius: 25, unit: 'mi' });
+    const out = enrichAndFilter(dirty, { kind: 'radius', center: PHOENIX, radius: 5, unit: 'mi' });
     expect(out.features.map((f) => f.properties.category_code)).toEqual([0, 1]);
   });
 });
