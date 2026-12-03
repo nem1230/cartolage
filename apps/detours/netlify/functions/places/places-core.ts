@@ -14,6 +14,8 @@ import {
   buildNearbyUrl,
   buildReviewsUrl,
   buildUpstreamHeaders,
+  dataItemCount,
+  excludeApproximate,
   liveRadiusMi,
   parseFieldErrors,
   parseNearbyResponse,
@@ -26,7 +28,7 @@ import {
   NEARBY_CATEGORY_ATTRACTIONS,
   NEARBY_CATEGORY_RESTAURANTS,
 } from './tripadvisor-constants'
-import { formatUpstreamFailure } from './upstream-log'
+import { formatNearbySummary, formatReviewsWithoutDates, formatUpstreamFailure } from './upstream-log'
 
 export interface RequestParams {
   lat: number
@@ -46,10 +48,16 @@ export type PlacesStatus =
   | 'all-nearby-failed'
   | 'deadline-exceeded'
 
+/** The response body: GeoJSON plus a foreign member counting the places dropped as approximate. */
+export type PlacesCollection = GeoJSON.FeatureCollection<GeoJSON.Point> & {
+  /** Places dropped because Terra placed them at an approximate point (see excludeApproximate). */
+  approximateExcluded: number
+}
+
 export interface PlacesResult {
   status: PlacesStatus
   /** Present only when status is 'ok'. */
-  collection?: GeoJSON.FeatureCollection
+  collection?: PlacesCollection
   upstreamCalls: number
   /** True only for status 'ok' with the deadline reached or budget-skipped reviews. */
   partial: boolean
@@ -243,8 +251,23 @@ export async function runPlacesRequest(
   if (phase1.stoppedBy === 'shouldStop') return fail(stopStatus(phase1.stopResult))
 
   const [rRes, aRes] = phase1.results as [TaskResult, TaskResult]
-  const restaurants = isOk(rRes) ? parseNearbyResponse(rRes.body, 'food') : []
-  const attractions = isOk(aRes) ? parseNearbyResponse(aRes.body, 'attractions') : []
+  let approximateExcluded = 0
+  const parseNearby = (r: TaskResult, category: Category, terraCategory: string): NearbyPlace[] => {
+    if (!isOk(r)) return []
+    const parsed = parseNearbyResponse(r.body, category)
+    const { kept: precise, excluded } = excludeApproximate(parsed)
+    approximateExcluded += excluded
+    log?.(
+      formatNearbySummary(terraCategory, {
+        returned: dataItemCount(r.body),
+        parsed: parsed.length,
+        approximate: excluded,
+      }),
+    )
+    return precise
+  }
+  const restaurants = parseNearby(rRes, 'food', NEARBY_CATEGORY_RESTAURANTS)
+  const attractions = parseNearby(aRes, 'attractions', NEARBY_CATEGORY_ATTRACTIONS)
   if (!isOk(rRes) && !isOk(aRes)) {
     if (phase1.stoppedBy === 'deadline') return fail('deadline-exceeded')
     const badRequest = [rRes, aRes].some((r) => isOutcome(r) && r.kind === 'http-error' && r.status === 400)
@@ -267,8 +290,11 @@ export async function runPlacesRequest(
     if (phase2.stoppedBy === 'deadline') deadlineReached = true
     phase2.results.forEach((r, i) => {
       const id = (candidates[i] as Place).locationId
-      if (isOk(r)) reviewDatesById.set(id, parseReviewDates(r.body))
-      else {
+      if (isOk(r)) {
+        const dates = parseReviewDates(r.body)
+        if (dates === null || dates.length === 0) log?.(formatReviewsWithoutDates(dataItemCount(r.body)))
+        reviewDatesById.set(id, dates)
+      } else {
         reviewDatesById.set(id, null)
         if ('skipped' in r && r.cause === 'budget') budgetSkipped = true
       }
@@ -277,7 +303,7 @@ export async function runPlacesRequest(
 
   return {
     status: 'ok',
-    collection: assembleResponse(kept, reviewDatesById),
+    collection: { ...assembleResponse(kept, reviewDatesById), approximateExcluded },
     upstreamCalls: budget.used,
     partial: deadlineReached || budgetSkipped,
     ...radiusInfo,

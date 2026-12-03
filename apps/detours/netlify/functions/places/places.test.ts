@@ -231,3 +231,35 @@ describe('handler: upstream 400', () => {
     }
   })
 })
+
+describe('handler: live Terra shapes (regression)', () => {
+  it('returns Terra-named places and approximateExcluded in the body', async () => {
+    // Invented data: names as { language, value, primary }; one place at the Phoenix centroid.
+    const item = (id: string, lat: number, lng: number) => ({
+      location: {
+        id,
+        names: [{ language: 'en', value: `Invented ${id}`, primary: true }],
+        coordinates: { latitude: lat, longitude: lng },
+        traveler_ratings: { overall: { rating: 4.4, count: 30 } },
+      },
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL | Request) => {
+        const u = String(url)
+        if (u.includes('/reviews')) return jsonOk({ data: [], pagination: { page: 1, size: 5, total_pages: 0, total_elements: 0 } })
+        return jsonOk(
+          u.includes('ATTRACTION')
+            ? { data: [item('a1', 33.46, -112.06)] }
+            : { data: [item('r1', 33.45, -112.07), item('r2', 33.44838, -112.07404)] },
+        )
+      }),
+    )
+    const res = await handler(req(QUERY))
+    expect(res.status).toBe(200)
+    const body = (await res.json()) as GeoJSON.FeatureCollection & { approximateExcluded: number }
+    expect(body.approximateExcluded).toBe(1)
+    expect(body.features.map((f) => f.properties?.name)).toEqual(['Invented r1', 'Invented a1'])
+  })
+})

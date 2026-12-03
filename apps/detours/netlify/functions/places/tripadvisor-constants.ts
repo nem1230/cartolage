@@ -3,18 +3,29 @@
 export const NEARBY_CATEGORY_RESTAURANTS = 'RESTAURANT'
 export const NEARBY_CATEGORY_ATTRACTIONS = 'ATTRACTION'
 
-// Candidate review date fields, in priority order.
+// Candidate review publish-date fields, in priority order. Terra sends `publish_ts` (ISO 8601
+// timestamp) on each element of `data` (live Terra reviews response, Dec 3, 2026); the others are
+// fallbacks. `travel_date` (month of the trip, e.g. "2026-11") is deliberately not used: it is not
+// when the review was published.
 export const REVIEW_DATE_FIELDS = [
+  'publish_ts',
   'published_date',
   'publishedDate',
   'published_at',
   'created_at',
-  'travel_date',
 ] as const
 
 // Largest radius Terra's Nearby search accepts, in miles. Above this it answers HTTP 400 with
 // "`radius` cannot be greater than 5.0 MI" (live response, verified Dec 3, 2026).
 export const TERRA_MAX_RADIUS_MI = 5
+
+// Phoenix city centroid that Terra uses for places it could only geocode approximately, as
+// [lng, lat]. Places at this point (to 4 decimals) are dropped. Source: live Terra Nearby
+// response, Dec 3, 2026 (latitude 33.44838, longitude -112.07404 on places located elsewhere).
+export const APPROXIMATE_CENTROID_LNGLAT: readonly [number, number] = [-112.07404, 33.44838]
+
+// A coordinate pair shared by this many places in one Nearby response is treated as approximate.
+export const SHARED_COORDINATE_MIN_PLACES = 3
 
 // Overall deadline for one places request, in milliseconds.
 export const OVERALL_DEADLINE_MS = 7000
