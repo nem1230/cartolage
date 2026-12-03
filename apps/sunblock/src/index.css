@@ -1,53 +1,12 @@
+/*
+ * Sunblock page reset. Colors, type, and spacing come from the Skeleton design
+ * tokens (--cl-*), which the shell writes for both Themes.
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
 }
 
 #root {
@@ -61,46 +20,412 @@ body {
   margin: 0;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+/* City summary tiles. Base look is a plain token border; themed frames follow below. */
+.sb-city-summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.sb-city-summary-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--cl-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-city-summary-tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-1);
+  padding: var(--cl-space-2) var(--cl-space-3);
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+}
+
+/*
+ * Themed tile frames, drawn with plain borders, radii, and shadows only.
+ * Night: lantern frame, a thick cap on top with a soft glow.
+ * Light: planter frame, a thick soil band on the bottom.
+ * Strokes use the text-muted token, which stays at 3:1 or better against surface and bg.
+ */
+.cl-shell[data-theme='night'] .sb-city-summary-tile {
+  border: 2px solid var(--cl-color-textMuted);
+  border-top-width: 6px;
+  border-radius: var(--cl-radius-lg) var(--cl-radius-lg) var(--cl-radius-sm) var(--cl-radius-sm);
+  box-shadow:
+    inset 0 0 0 1px var(--cl-color-border),
+    0 0 12px color-mix(in srgb, var(--cl-color-accent) 35%, transparent);
+}
+
+.cl-shell[data-theme='light'] .sb-city-summary-tile {
+  border: 2px solid var(--cl-color-textMuted);
+  border-bottom-width: 6px;
+  border-radius: var(--cl-radius-sm) var(--cl-radius-sm) var(--cl-radius-lg) var(--cl-radius-lg);
+  box-shadow: inset 0 0 0 1px var(--cl-color-border);
+}
+
+.sb-city-summary-label,
+.sb-city-summary-note {
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
+.sb-city-summary-value {
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-lg);
+  line-height: var(--cl-line-height-lg);
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-city-summary-empty {
+  color: var(--cl-color-textMuted);
+}
+
+/* Tract card: Score_Receipt and comparison bars. Plain rectangles; themed shapes come later. */
+.sb-tract-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-3);
+  color: var(--cl-color-text);
+}
+
+/* Sub-headings take their look from .cl-subheading; the flex gap spaces them here. */
+.sb-tract-card .cl-subheading {
+  margin: 0;
+}
+
+/* Score weights: the shell weight sliders, after the tract card or the empty-state text. */
+.sb-weights {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  margin-top: var(--cl-space-md);
+}
+
+.sb-weights .cl-subheading,
+.sb-weights .cl-hint {
+  margin: 0;
+}
+
+.sb-receipt,
+.sb-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
+}
+
+.sb-rec-badge {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  color: var(--cl-color-accent);
+}
+
+.sb-icon {
+  color: var(--cl-color-text);
+  --cl-ornament-accent: var(--cl-color-accent);
+}
+.sb-rec-badge-icon > svg {
+  width: 28px;
+  height: 28px;
+}
+.sb-phase-icon > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sb-rec-badge-label {
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-xl);
+  line-height: var(--cl-line-height-xl);
+  color: var(--cl-color-text);
+}
+
+.sb-receipt-reason {
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
+.sb-receipt-score {
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-receipt-score-value {
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-xl);
+  line-height: var(--cl-line-height-xl);
+}
+
+.sb-receipt-score-max {
+  color: var(--cl-color-textMuted);
+}
+
+.sb-receipt-zero {
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-receipt-bar {
+  display: flex;
+  height: var(--cl-space-4);
+  border: 1px solid var(--cl-color-textMuted);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-surface);
+  overflow: hidden;
+}
+
+.sb-receipt-seg {
+  display: block;
+  height: 100%;
+  flex: none;
+  box-sizing: border-box;
+  border-right: 1px solid var(--cl-color-surface);
+}
+
+/*
+ * Themed bar shapes. Clip paths only change how each segment is drawn; widths, colors, order and
+ * labels are untouched. Night: a bone per segment (wide ends, narrow shaft) strung on a cartilage
+ * line. Light: a stem per segment with a leaf, alternating above and below.
+ */
+.cl-shell[data-theme='night'] .sb-receipt-bar {
+  align-items: stretch;
+  background: linear-gradient(var(--cl-color-textMuted), var(--cl-color-textMuted)) center / 100% 2px no-repeat
+    var(--cl-color-surface);
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg {
+  --sb-knob: min(6px, 40%);
+  clip-path: polygon(
+    0 0, var(--sb-knob) 0, var(--sb-knob) 28%, calc(100% - var(--sb-knob)) 28%,
+    calc(100% - var(--sb-knob)) 0, 100% 0, 100% 100%, calc(100% - var(--sb-knob)) 100%,
+    calc(100% - var(--sb-knob)) 72%, var(--sb-knob) 72%, var(--sb-knob) 100%, 0 100%
+  );
+}
+.cl-shell[data-theme='light'] .sb-receipt-seg {
+  clip-path: polygon(0 40%, 30% 40%, 52% 0, 74% 40%, 100% 40%, 100% 60%, 0 60%);
+}
+.cl-shell[data-theme='light'] .sb-receipt-seg:nth-child(even) {
+  clip-path: polygon(0 40%, 100% 40%, 100% 60%, 74% 60%, 52% 100%, 30% 60%, 0 60%);
+}
+
+/*
+ * Receipt animation (transform and opacity only; the end state is the static bar). Each segment
+ * runs for the `base` token and starts at a multiple of half the `fast` token by position, so the
+ * last segment ends by 600 ms (the `slow` token): 4 segments finish at 475 ms, and any segment
+ * from the fifth on shares the fifth start (300 + 250 = 550 ms). `from` keyframes with
+ * `both` fill mean that removing the animation (reduced motion) leaves the end state.
+ */
+@keyframes sb-receipt-assemble {
+  from {
+    opacity: 0;
+    transform: translateX(-60%) scaleX(0.4);
+  }
+}
+@keyframes sb-receipt-assemble-alt {
+  from {
+    opacity: 0;
+    transform: translateX(60%) scaleX(0.4);
+  }
+}
+@keyframes sb-receipt-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg {
+  animation: sb-receipt-assemble var(--cl-motion-base) ease-out both;
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg:nth-child(even) {
+  animation-name: sb-receipt-assemble-alt;
+}
+.cl-shell[data-theme='light'] .sb-receipt-seg {
+  transform-origin: left center;
+  animation: sb-receipt-grow var(--cl-motion-base) ease-out both;
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg:nth-child(2),
+.cl-shell[data-theme='light'] .sb-receipt-seg:nth-child(2) {
+  animation-delay: calc(var(--cl-motion-fast) * 0.5);
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg:nth-child(3),
+.cl-shell[data-theme='light'] .sb-receipt-seg:nth-child(3) {
+  animation-delay: calc(var(--cl-motion-fast) * 1);
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg:nth-child(4),
+.cl-shell[data-theme='light'] .sb-receipt-seg:nth-child(4) {
+  animation-delay: calc(var(--cl-motion-fast) * 1.5);
+}
+.cl-shell[data-theme='night'] .sb-receipt-seg:nth-child(n + 5),
+.cl-shell[data-theme='light'] .sb-receipt-seg:nth-child(n + 5) {
+  animation-delay: calc(var(--cl-motion-fast) * 2);
+}
+.sb-receipt-color-0 { background: var(--cl-categorical-0); }
+.sb-receipt-color-1 { background: var(--cl-categorical-1); }
+.sb-receipt-color-2 { background: var(--cl-categorical-2); }
+.sb-receipt-color-3 { background: var(--cl-categorical-3); }
+.sb-receipt-color-4 { background: var(--cl-categorical-4); }
+.sb-receipt-color-5 { background: var(--cl-categorical-5); }
+.sb-receipt-color-6 { background: var(--cl-categorical-6); }
+.sb-receipt-color-7 { background: var(--cl-categorical-7); }
+
+.sb-receipt-rows,
+.sb-compare-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sb-receipt-row {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
+.sb-receipt-swatch {
+  flex: none;
+  width: var(--cl-space-3);
+  height: var(--cl-space-3);
+  border: 1px solid var(--cl-color-textMuted);
+  border-radius: var(--cl-radius-sm);
+  box-sizing: border-box;
+}
+
+.sb-receipt-swatch-none {
+  background: transparent;
+  border-style: dashed;
+}
+
+.sb-receipt-row-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.sb-receipt-row-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-receipt-row-no-data .sb-receipt-row-value,
+.sb-receipt-row-zero .sb-receipt-row-value {
+  color: var(--cl-color-textMuted);
+}
+
+.sb-compare-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-1);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
+.sb-compare-label {
+  font-weight: 600;
+}
+
+.sb-compare-line {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr auto;
+  align-items: center;
+  gap: var(--cl-space-2);
+}
+
+.sb-compare-name {
+  color: var(--cl-color-textMuted);
+}
+
+.sb-compare-track {
+  display: block;
+  height: var(--cl-space-2);
+  border: 1px solid var(--cl-color-textMuted);
+  border-radius: var(--cl-radius-sm);
+  box-sizing: content-box;
+  overflow: hidden;
+}
+
+.sb-compare-fill {
+  display: block;
+  height: 100%;
+}
+
+.sb-compare-fill-tract {
+  background: var(--cl-color-accent);
+}
+
+.sb-compare-fill-city {
+  background: var(--cl-color-textMuted);
+}
+
+.sb-compare-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.sb-compare-relation {
+  color: var(--cl-color-textMuted);
+}
+/* Shortlist and About controls: targets are at least 24x24 CSS px. The focus ring comes from the shell-wide rule. */
+.sb-shortlist button,
+.sb-shortlist select,
+.sb-about button {
+  box-sizing: border-box;
+  min-width: 1.5rem;
+  min-height: 1.75rem;
+  padding: var(--cl-space-xs) var(--cl-space-md);
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+.sb-shortlist button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sb-shortlist-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+}
+.sb-shortlist-list {
+  min-height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sb-shortlist-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  padding: var(--cl-space-xs) 0;
+}
+.sb-shortlist-row.is-dragging {
+  opacity: 0.6;
+}
+.sb-shortlist-label {
+  flex: 1;
+}
+/* Reduced motion: every transition and animation resolves to its end state, including portaled UI outside the shell. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -1,7 +1,28 @@
-import type { ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl';
+import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap } from 'maplibre-gl';
 import type { DesignTokens } from '../ui/tokens';
-import { buildLegend, computeBreaks, DEFAULT_LEGEND_CLASSES, NO_DATA_LABEL, scoreToLegendClass } from './legend';
+import { readableTextColor } from '../ui/contrast';
+import { buildCategoricalLegend, buildLegend, computeBreaks, DEFAULT_LEGEND_CLASSES, NO_DATA_LABEL, scoreToLegendClass } from './legend';
 import type { Breaks, MaybeNumber } from './legend';
+import { addBelowLabels, addDataTop, moveToDataTop } from '../map/label-order';
+import { createMapOrnamentRegistrar, DEFAULT_ORNAMENT_SIZE } from '../map/raster';
+import type { OrnamentImageItem, RasterEnvironment } from '../map/raster';
+import {
+  CLUSTER_MARKER_IMAGE_IDS,
+  clusterCountLayerId,
+  clusterLayerId,
+  clusterOptionIssues,
+  DATA_LAYER_METADATA_KEY,
+  iconImageExpression,
+  iconImageId,
+  iconLayerId,
+  interactiveIdsFor,
+  IS_CLUSTER,
+  IS_NOT_CLUSTER,
+  labelLayerId,
+  mappedValueOpacity,
+  ownedLayerIds,
+} from './points';
+import { raiseSelectionLayers } from './selection';
 import { DuplicateLayerError } from './types';
 import type { LayerDef, Legend, LegendClass } from './types';
 
@@ -24,6 +45,24 @@ export interface LayerRegistry {
   setRuntimeValues(map: MapLibreMap, layerId: string, values: RuntimeValues): void;
 }
 
+/** Glyph stacks served by the OpenFreeMap styles. */
+const LABEL_FONT = 'Noto Sans Regular';
+const COUNT_FONT = 'Noto Sans Bold';
+const CLUSTER_MARKER_ICON_SIZE = 1.5;
+const CLUSTER_ZOOM_DURATION_MS = 500;
+
+/** What the registry remembers about one map, so a style reload can rebuild it. */
+interface MapState {
+  /** Sources that were added with cluster options. */
+  clusteredSources: Set<string>;
+  /** Defs whose cluster layers are on this map. */
+  clusterDefIds: Set<string>;
+  /** Defs whose icon images are being rendered. */
+  pendingIcons: Set<string>;
+  /** Click and idle listeners are attached. */
+  listening: boolean;
+}
+
 function propertyValues(data: GeoJSON.FeatureCollection, property: string | undefined): MaybeNumber[] {
   if (!property) return [];
   return data.features.map((f) => {
@@ -32,7 +71,29 @@ function propertyValues(data: GeoJSON.FeatureCollection, property: string | unde
   });
 }
 
-export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
+/**
+ * What each icon image on a map was drawn from (SVG, size, colors), by image id. Shared by every
+ * registry, because a Theme switch builds a new registry for the same map and the old images stay
+ * on the map when MapLibre applies the new style in place. An image whose source changed is replaced.
+ */
+const iconSignatures = new WeakMap<object, Map<string, string>>();
+
+/** FNV-1a, enough to tell two icon sources apart. */
+function hashText(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16);
+}
+
+export interface LayerRegistryOptions {
+  /** How point icons are rasterized. Defaults to the browser. Replace it to run without a DOM. */
+  rasterEnvironment?: RasterEnvironment;
+}
+
+export function createLayerRegistry(tokens: DesignTokens, options: LayerRegistryOptions = {}): LayerRegistry {
   const defs: LayerDef[] = [];
   const breaksByLayerId = new Map<string, Breaks>();
   const mountedIdsBySource = new Map<string, number[]>();
@@ -69,8 +130,21 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
     return def;
   };
 
+  const isCategorical = (def: LayerDef): boolean => def.type === 'points' && def.categorical === true;
+
+  /** One color per category index; any other value gets the no-data color. */
+  const categoricalExpression = (def: LayerDef): string | ExpressionSpecification => {
+    const property = def.property;
+    if (!property) return tokens.color.noData;
+    const expr: unknown[] = ['match', ['get', property]];
+    tokens.categorical.forEach((color, index) => expr.push(index, color));
+    expr.push(tokens.color.noData);
+    return expr as ExpressionSpecification;
+  };
+
   /** Color expression using the same breaks as the legend. */
   const colorExpression = (def: LayerDef, data: GeoJSON.FeatureCollection): string | ExpressionSpecification => {
+    if (isCategorical(def)) return categoricalExpression(def);
     const palette = paletteFor(def);
     const fallbackColor = palette[0] ?? tokens.color.accent;
     const property = def.property;
@@ -102,9 +176,276 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
     ];
   };
 
+  // ---- Points layers: icons, labels, clustering -------------------------------------------------
+
+  const registrar = createMapOrnamentRegistrar();
+  const mapStates = new WeakMap<object, MapState>();
+  const stateFor = (map: MapLibreMap): MapState => {
+    let state = mapStates.get(map);
+    if (state === undefined) {
+      state = { clusteredSources: new Set(), clusterDefIds: new Set(), pendingIcons: new Set(), listening: false };
+      mapStates.set(map, state);
+    }
+    return state;
+  };
+
+  const baseVisibility = (map: MapLibreMap, def: LayerDef): 'visible' | 'none' => {
+    const current = map.getLayer(def.id) ? map.getLayoutProperty(def.id, 'visibility') : undefined;
+    if (current === 'none' || current === 'visible') return current;
+    return def.visibleByDefault === false ? 'none' : 'visible';
+  };
+
+  /** Text color for cluster counts: at least 4.5:1 against the marker fill. */
+  const countTextColor = (fill: string): string => {
+    try {
+      return readableTextColor(fill, [tokens.color.bg, tokens.color.surface, tokens.color.text, '#000000', '#ffffff']);
+    } catch {
+      return '#000000';
+    }
+  };
+
+  const addLabelLayer = (map: MapLibreMap, def: LayerDef, clustered: boolean): void => {
+    if (def.label === undefined || map.getLayer(labelLayerId(def.id))) return;
+    addDataTop(map, {
+      id: labelLayerId(def.id),
+      type: 'symbol',
+      source: def.source,
+      metadata: { [DATA_LAYER_METADATA_KEY]: true },
+      ...(clustered ? { filter: IS_NOT_CLUSTER } : {}),
+      layout: {
+        visibility: baseVisibility(map, def),
+        'text-field': ['to-string', ['coalesce', ['get', def.label.property], '']],
+        'text-font': [LABEL_FONT],
+        'text-size': 12,
+        'text-anchor': 'top',
+        'text-offset': [0, 0.9],
+      },
+      paint: {
+        'text-color': tokens.color.text,
+        'text-halo-color': tokens.color.surface,
+        'text-halo-width': 1.5,
+      },
+    } as LayerSpecification);
+  };
+
+  /**
+   * Adds the cluster marker and its count, or swaps the plain circle marker for the ornament marker
+   * once that image is on the map. Never throws.
+   */
+  const syncClusterLayers = (map: MapLibreMap, def: LayerDef): void => {
+    try {
+      const id = clusterLayerId(def.id);
+      const countId = clusterCountLayerId(def.id);
+      const markerImage = CLUSTER_MARKER_IMAGE_IDS.find((imageId) => map.hasImage(imageId));
+      const existing = map.getLayer(id);
+      if (existing && (existing.type === 'symbol' || markerImage === undefined)) {
+        if (!map.getLayer(countId)) addClusterCount(map, def, markerImage !== undefined);
+        return;
+      }
+      const visibility = baseVisibility(map, def);
+      if (existing) map.removeLayer(id);
+      const common = {
+        id,
+        source: def.source,
+        filter: IS_CLUSTER,
+        metadata: { [DATA_LAYER_METADATA_KEY]: true },
+      };
+      if (markerImage !== undefined) {
+        addDataTop(map, {
+          ...common,
+          type: 'symbol',
+          layout: {
+            visibility,
+            'icon-image': markerImage,
+            'icon-size': CLUSTER_MARKER_ICON_SIZE,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+          },
+        } as LayerSpecification);
+      } else {
+        addDataTop(map, {
+          ...common,
+          type: 'circle',
+          layout: { visibility },
+          paint: {
+            'circle-color': tokens.color.accent,
+            'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 22],
+            'circle-stroke-width': 2,
+            'circle-stroke-color': tokens.color.surface,
+          },
+        } as LayerSpecification);
+      }
+      if (map.getLayer(countId)) {
+        // Keep the count above the marker that was just re-added.
+        moveToDataTop(map, countId);
+      } else {
+        addClusterCount(map, def, markerImage !== undefined);
+      }
+      raiseSelectionLayers(map);
+    } catch {
+      // The style is changing; the next mount or idle event tries again.
+    }
+  };
+
+  const addClusterCount = (map: MapLibreMap, def: LayerDef, onMarker: boolean): void => {
+    addDataTop(map, {
+      id: clusterCountLayerId(def.id),
+      type: 'symbol',
+      source: def.source,
+      filter: IS_CLUSTER,
+      metadata: { [DATA_LAYER_METADATA_KEY]: true },
+      layout: {
+        visibility: baseVisibility(map, def),
+        'text-field': ['get', 'point_count_abbreviated'],
+        'text-font': [COUNT_FONT],
+        'text-size': 12,
+        'text-allow-overlap': true,
+        'text-ignore-placement': true,
+      },
+      paint: { 'text-color': countTextColor(onMarker ? tokens.color.text : tokens.color.accent) },
+    } as LayerSpecification);
+  };
+
+  /** Draws the icon symbol layer for every mapped value whose image is on the map. */
+  const applyIcons = (map: MapLibreMap, def: LayerDef): void => {
+    const icon = def.icon;
+    if (icon === undefined || !map.getLayer(def.id) || map.getLayer(iconLayerId(def.id))) return;
+    const imageIds: Record<string, string> = {};
+    for (const value of Object.keys(icon.images)) {
+      const imageId = iconImageId(def.id, value);
+      if (map.hasImage(imageId)) imageIds[value] = imageId;
+    }
+    const mapped = Object.keys(imageIds);
+    if (mapped.length === 0) return; // every image failed: the circles stay
+
+    const clustered = stateFor(map).clusteredSources.has(def.source);
+    addDataTop(map, {
+      id: iconLayerId(def.id),
+      type: 'symbol',
+      source: def.source,
+      metadata: { [DATA_LAYER_METADATA_KEY]: true },
+      ...(clustered ? { filter: IS_NOT_CLUSTER } : {}),
+      layout: {
+        visibility: baseVisibility(map, def),
+        'icon-image': iconImageExpression(icon.property, imageIds),
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+      },
+    } as LayerSpecification);
+    // The circle of a mapped feature gives way to its icon; it stays as the hit target and fallback.
+    map.setPaintProperty(def.id, 'circle-opacity', mappedValueOpacity(icon.property, mapped, 0, 1));
+    map.setPaintProperty(def.id, 'circle-stroke-opacity', mappedValueOpacity(icon.property, mapped, 0, 1));
+    raiseSelectionLayers(map);
+  };
+
+  /**
+   * Registers each mapped image once, then adds the icon layer. Failures leave the plain circles.
+   * An image already on the map that was drawn from a different source (for example the other
+   * Theme's icon or colors) is replaced under the same id, so layers that name it show the new one.
+   */
+  const startIcons = (map: MapLibreMap, def: LayerDef): void => {
+    const icon = def.icon;
+    const state = stateFor(map);
+    if (icon === undefined || state.pendingIcons.has(def.id)) return;
+    const rasterColors = { color: tokens.color.text, accentColor: tokens.color.accent };
+    const items: OrnamentImageItem[] = Object.entries(icon.images).map(([value, asset]) => ({
+      id: iconImageId(def.id, value),
+      svg: asset.svg,
+      size: asset.mapSize ?? DEFAULT_ORNAMENT_SIZE,
+    }));
+    if (items.length === 0) return;
+    let known = iconSignatures.get(map);
+    if (known === undefined) {
+      known = new Map();
+      iconSignatures.set(map, known);
+    }
+    const signatures = new Map(
+      items.map((item) => [
+        item.id,
+        hashText(`${item.svg}|${item.size.width}x${item.size.height}|${rasterColors.color}|${rasterColors.accentColor}`),
+      ]),
+    );
+    for (const item of items) {
+      const before = known.get(item.id);
+      try {
+        if (map.hasImage(item.id) && before !== undefined && before !== signatures.get(item.id)) {
+          map.removeImage(item.id);
+          known.delete(item.id);
+        }
+      } catch {
+        // The style is changing; the next mount tries again.
+      }
+    }
+    // Only images this registry adds are tracked; one placed on the map by someone else is reused as is.
+    const added = items.filter((item) => !map.hasImage(item.id)).map((item) => item.id);
+    state.pendingIcons.add(def.id);
+    registrar
+      .ensure(map, items, {
+        ...rasterColors,
+        ...(options.rasterEnvironment === undefined ? {} : { env: options.rasterEnvironment }),
+      })
+      .catch(() => undefined)
+      .then(() => {
+        for (const id of added) {
+          try {
+            if (map.hasImage(id)) known.set(id, signatures.get(id) as string);
+          } catch {
+            // Style gone; nothing to record.
+          }
+        }
+        state.pendingIcons.delete(def.id);
+        try {
+          applyIcons(map, def);
+        } catch {
+          // The style was replaced while the images rendered; the next mount starts over.
+        }
+      });
+  };
+
+  const zoomToCluster = (map: MapLibreMap, point: { x: number; y: number }): void => {
+    const state = stateFor(map);
+    const ids = [...state.clusterDefIds]
+      .map(clusterLayerId)
+      .filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+    if (ids.length === 0) return;
+    const hit = map.queryRenderedFeatures(point as never, { layers: ids })[0];
+    const clusterId: unknown = hit?.properties?.['cluster_id'];
+    const source = hit === undefined ? undefined : map.getSource(hit.source);
+    if (typeof clusterId !== 'number' || source === undefined || !('getClusterExpansionZoom' in source)) return;
+    const geometry = hit?.geometry;
+    if (geometry?.type !== 'Point') return;
+    const [lng, lat] = geometry.coordinates;
+    if (typeof lng !== 'number' || typeof lat !== 'number') return;
+    const reduced =
+      typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    void (source as { getClusterExpansionZoom(id: number): Promise<number> })
+      .getClusterExpansionZoom(clusterId)
+      .then((zoom) => {
+        // Camera only: the feature selection is not touched.
+        map.easeTo({ center: [lng, lat], zoom, duration: reduced ? 0 : CLUSTER_ZOOM_DURATION_MS });
+      })
+      .catch(() => undefined);
+  };
+
+  const listenOnce = (map: MapLibreMap): void => {
+    const state = stateFor(map);
+    if (state.listening || typeof map.on !== 'function') return;
+    state.listening = true;
+    map.on('click', (e) => zoomToCluster(map, e.point));
+    // The cluster marker ornament is registered asynchronously; swap it in once it exists.
+    map.on('idle', () => {
+      for (const id of state.clusterDefIds) {
+        const def = defs.find((d) => d.id === id);
+        if (def !== undefined && map.getLayer(def.id)) syncClusterLayers(map, def);
+      }
+    });
+  };
+
   return {
     register(def) {
       if (defs.some((d) => d.id === def.id)) throw new DuplicateLayerError(def.id);
+      const clusterIssues = clusterOptionIssues(def.id, def.cluster);
+      if (clusterIssues.length > 0) throw new RangeError(clusterIssues.join('; '));
       if (def.type === 'runtime-value') {
         if (!def.range) throw new RangeError(`Layer "${def.id}" is runtime-value and requires a range`);
         const breaks = computeBreaks([def.range.min, def.range.max], runtimeClassCount(def));
@@ -119,12 +460,29 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
     },
 
     mount(map, sourceId, data) {
+      const state = stateFor(map);
       const existing = map.getSource(sourceId);
       if (existing && 'setData' in existing) {
         (existing as { setData(d: GeoJSON.FeatureCollection): void }).setData(data);
       } else if (!existing) {
-        map.addSource(sourceId, { type: 'geojson', data });
+        state.clusteredSources.delete(sourceId);
+        // Clustering is a source option. Only a source of Point features can be clustered.
+        const cluster = defs.find((d) => d.source === sourceId && d.type === 'points' && d.cluster !== undefined)
+          ?.cluster;
+        if (cluster !== undefined && data.features.every((f) => f.geometry?.type === 'Point')) {
+          map.addSource(sourceId, {
+            type: 'geojson',
+            data,
+            cluster: true,
+            clusterMaxZoom: cluster.maxZoom,
+            clusterRadius: cluster.radiusPx,
+          });
+          state.clusteredSources.add(sourceId);
+        } else {
+          map.addSource(sourceId, { type: 'geojson', data });
+        }
       }
+      const clustered = state.clusteredSources.has(sourceId);
       if (defs.some((d) => d.source === sourceId && d.type === 'runtime-value')) {
         mountedIdsBySource.set(
           sourceId,
@@ -137,7 +495,7 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
         if (!exists) {
           const visibility = def.visibleByDefault === false ? 'none' : 'visible';
           if (def.type === 'runtime-value') {
-            map.addLayer({
+            addBelowLabels(map, {
               id: def.id,
               type: 'fill',
               source: sourceId,
@@ -149,7 +507,7 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
               },
             });
           } else if (def.type === 'choropleth') {
-            map.addLayer({
+            addBelowLabels(map, {
               id: def.id,
               type: 'fill',
               source: sourceId,
@@ -161,19 +519,31 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
               },
             });
           } else {
-            map.addLayer({
+            addDataTop(map, {
               id: def.id,
               type: 'circle',
               source: sourceId,
+              // On a clustered source the cluster markers are drawn by their own layers.
+              ...(clustered ? { filter: IS_NOT_CLUSTER } : {}),
               layout: { visibility },
               paint: {
                 'circle-color': colorExpression(def, data),
                 'circle-radius': 6,
-                'circle-stroke-width': 1,
-                'circle-stroke-color': tokens.color.surface,
+                'circle-stroke-width': isCategorical(def) ? 1.5 : 1,
+                // Categorical fills can be as light as the basemap, so their outline is the text color.
+                'circle-stroke-color': isCategorical(def) ? tokens.color.text : tokens.color.surface,
               },
             });
           }
+        }
+        if (def.type === 'points' && (def.label !== undefined || def.icon !== undefined || def.cluster !== undefined)) {
+          addLabelLayer(map, def, clustered);
+          if (def.cluster !== undefined && clustered) {
+            state.clusterDefIds.add(def.id);
+            syncClusterLayers(map, def);
+            listenOnce(map);
+          }
+          startIcons(map, def);
         }
         if (def.type === 'runtime-value') {
           applyRuntimeValues(map, def, lastValuesByLayerId.get(def.id) ?? {});
@@ -191,11 +561,18 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
     },
 
     setVisible(map, layerId, visible) {
-      map.setLayoutProperty(layerId, 'visibility', visible ? 'visible' : 'none');
+      const visibility = visible ? 'visible' : 'none';
+      map.setLayoutProperty(layerId, 'visibility', visibility);
+      const def = defs.find((d) => d.id === layerId);
+      if (def === undefined || def.type !== 'points') return;
+      // Icon, label and cluster layers follow their base layer.
+      for (const id of ownedLayerIds(def)) {
+        if (id !== layerId && map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
+      }
     },
 
     interactiveLayerIds() {
-      return defs.map((d) => d.id);
+      return defs.flatMap(interactiveIdsFor);
     },
 
     legend(layerId, data) {
@@ -217,6 +594,9 @@ export function createLayerRegistry(tokens: DesignTokens): LayerRegistry {
         }
         classes.push({ label: NO_DATA_LABEL, color: tokens.color.noData, noData: true });
         return { title: def.legend.title, classes };
+      }
+      if (isCategorical(def)) {
+        return buildCategoricalLegend(def, propertyValues(data, def.property), tokens.categorical, tokens.color.noData);
       }
       return buildLegend(def, propertyValues(data, def.property), paletteFor(def), tokens.color.noData);
     },

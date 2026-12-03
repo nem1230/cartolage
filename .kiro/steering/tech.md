@@ -22,7 +22,7 @@ inclusion: always
 
 ## Data
 - **Sunblock: fixture data only, no runtime API calls.** `data/pipelines/sunblock/build.mjs` builds `apps/sunblock/public/data/tracts.geojson` and `manifest.json` from City of Phoenix Shade Study ArcGIS layers 1, 2, 4, 5 plus one PVWatts v8 call (`NREL_API_KEY` or `DEMO_KEY`).
-- **Detours live:** browser → `/api/places` Netlify Function → Tripadvisor Content API. Hard cap 80 upstream calls per request, concurrency ≤ 5, 8 s timeout.
+- **Detours live:** browser → `/api/places` Netlify Function → Tripadvisor Terra API (`https://terra.tripadvisor.com/api`). Hard cap 20 upstream calls per request (12 planned: 2 Nearby + top-10 reviews), concurrency ≤ 2, 8 s per call, 7 s overall deadline.
 - **Detours fallback:** on error, 429, timeout, or missing key, load `apps/detours/public/data/places.geojson` (one Overpass query + seeded synthetic ratings, `demo_data: true`) and set mode `"demo"`.
 - Tripadvisor content is never written to disk, fixtures, tests, logs, or browser storage. Only `location_id` may be cached.
 - Every adapter implements the skeleton `DataAdapter` contract and validates its output.
@@ -48,7 +48,7 @@ inclusion: always
 - Server-only keys (`TRIPADVISOR_API_KEY`, `TRIPADVISOR_REFERER`, `NREL_API_KEY`) never get a `VITE_` prefix and never reach client code.
 - Never put keys in source, tests, fixtures, logs, `.kiro/` (including `settings/mcp.json`), commits, or chat output.
 - Never read, print, or edit `.env`. Ask the user to change it.
-- Tripadvisor key is domain-restricted; the function sends `Referer: TRIPADVISOR_REFERER`.
+- The function sends `X-API-Key: TRIPADVISOR_API_KEY`, and `Referer: TRIPADVISOR_REFERER` only when it is set (optional; the key may be domain-restricted).
 
 ## Agent working rules
 - Don't create summary, notes, or report markdown files unless asked.

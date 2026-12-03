@@ -1,64 +1,23 @@
+/*
+ * Detours styles. Every themable value comes from the Skeleton design tokens
+ * (--cl-*), which the shell sets for both the light and night themes.
+ * Selectors use classes only, never aria-label attributes.
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, Consolas, monospace;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  font: 16px/145% var(--sans);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
 }
 
 #root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
+  height: 100svh;
+  margin: 0;
   box-sizing: border-box;
 }
 
@@ -66,46 +25,326 @@ body {
   margin: 0;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
+code {
   font-family: var(--mono);
-  display: inline-flex;
+  font-size: 0.9em;
+  padding: 2px 6px;
   border-radius: 4px;
-  color: var(--text-h);
+  color: var(--cl-color-text);
+  background: var(--cl-color-surface);
+  border: 1px solid var(--cl-color-border);
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+/* Visible focus for every Detours control: accent, 2px, offset 2px. */
+.radius-control input:focus-visible,
+.detours-itinerary button:focus-visible,
+.detours-itinerary input:focus-visible,
+.detours-itinerary select:focus-visible,
+.detours-itinerary a:focus-visible,
+.detours-confirm button:focus-visible,
+.detours-attribution a:focus-visible {
+  outline: 2px solid var(--cl-color-accent);
+  outline-offset: 2px;
+}
+
+/* Controls follow the theme instead of browser defaults. Targets are at least 24x24 CSS px. */
+.detours-itinerary button,
+.detours-itinerary select,
+.detours-confirm button {
+  min-width: 1.5rem;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.detours-itinerary button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.detours-itinerary fieldset {
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-sm);
+}
+
+.detours-itinerary input[type='radio'],
+.radius-control input[type='range'] {
+  accent-color: var(--cl-color-accent);
+}
+
+.detours-confirm {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+}
+
+.detours-day-choice {
+  margin-right: 0.75rem;
+}
+
+.detours-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.detours-live {
+  min-height: 1.2em;
+}
+
+/* Trip preferences: the shell weight sliders, between the day choice and Auto-plan. */
+.detours-preferences {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-sm);
+  margin: var(--cl-space-sm) 0;
+}
+
+.detours-preferences .cl-subheading,
+.detours-preferences .cl-hint {
+  margin: 0;
+}
+
+/* "Preferences changed" status and its Update plan button. Empty (no gap) until the plan is stale. */
+.detours-plan-stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cl-space-sm);
+}
+
+.detours-plan-status {
+  margin: 0;
+}
+
+/* Day_Color: Okabe-Ito categorical colors 0 to 2 from the tokens (`--cl-categorical-N`). */
+.detours-day-0 {
+  --detours-day-color: var(--cl-categorical-0);
+}
+
+.detours-day-1 {
+  --detours-day-color: var(--cl-categorical-1);
+}
+
+.detours-day-2 {
+  --detours-day-color: var(--cl-categorical-2);
+}
+
+/* One group per day. The Day_Color is an accent only; the "Day N" heading and numbers carry the meaning. */
+.detours-day {
+  margin: var(--cl-space-sm) 0;
+  padding-left: var(--cl-space-sm);
+  border-left: 4px solid var(--detours-day-color, var(--cl-color-border));
+}
+
+.detours-day-list {
+  margin: 0;
+  padding: 0;
+  min-height: 1.5rem;
+  list-style: none;
+}
+
+.detours-empty {
+  color: var(--cl-color-textMuted);
+}
+
+.detours-row {
+  list-style: none;
+  padding: var(--cl-space-xs) 0;
+  border-bottom: 1px solid var(--cl-color-border);
+}
+
+.detours-row.is-dragging {
+  opacity: 0.6;
+}
+
+.detours-row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cl-space-sm);
+}
+
+.detours-row-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.detours-row-label {
+  font-weight: 600;
+}
+
+.detours-row-meta {
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.detours-grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+/* Stop number: ring in the Day_Color, number in the text color so contrast never depends on the day. */
+.detours-stop-number {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 1.75rem;
+  height: 1.75rem;
+  border: 3px solid var(--detours-day-color, var(--cl-color-border));
+  border-radius: 50%;
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.detours-row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--cl-space-xs);
+  max-width: 12rem;
+}
+
+.detours-move-btn {
+  min-width: 1.75rem;
+  padding-inline: 0.25rem;
+}
+
+/* Travel_Chip sits between two consecutive Stops. */
+.detours-travel-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  margin: 0 0 var(--cl-space-xs) 2.25rem;
+  padding: 0 var(--cl-space-sm);
+  border: 1px solid var(--cl-color-border);
+  border-radius: 999px;
+  background: var(--cl-color-surface);
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The conflict flag stays text; the icon and color only reinforce it. */
+.detours-conflict {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  color: var(--cl-color-danger);
+  font-weight: 600;
+}
+
+/* Ranked-list row action: the Add button, or the "In itinerary" text. Targets stay at least 24x24 CSS px. */
+.detours-row-action button {
+  min-width: 1.5rem;
+  min-height: 1.75rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.detours-row-action button:focus-visible {
+  outline: 2px solid var(--cl-color-accent);
+  outline-offset: 2px;
+}
+.detours-add-target {
+  display: block;
+  margin: 0.5rem 0;
+}
+.detours-in-itinerary {
+  white-space: nowrap;
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+}
+
+.detours-attribution a,
+.detours-itinerary a {
+  color: var(--cl-color-accent);
+}
+/* Radius slider and day radios keep a 24 CSS px target. */
+.radius-control input[type='range'] {
+  box-sizing: border-box;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+.detours-day-choice {
+  display: inline-flex;
+  align-items: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+/*
+ * Themed icons. Decorative only: text always sits beside them. Strokes use the text color and the
+ * one accent, both at least 3:1 against surface and bg in each Theme.
+ */
+.detours-icon {
+  flex: 0 0 auto;
+  color: var(--cl-color-text);
+  --cl-ornament-accent: var(--cl-color-accent);
+}
+.detours-icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.detours-travel-icon > svg {
+  width: 1rem;
+  height: 1rem;
+}
+/* The conflict flag keeps its own text color; the icon follows it. */
+.detours-conflict .detours-icon {
+  color: inherit;
+}
+.detours-key-item .detours-icon > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+/* Marker color key. The swatch color is the categorical token for the Category. */
+.detours-key {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.detours-key-item {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-sm);
+}
+.detours-key-swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}
+.detours-key-swatch-0 { background-color: var(--cl-categorical-0); }
+.detours-key-swatch-1 { background-color: var(--cl-categorical-1); }
+/* Reduced motion: every transition and animation resolves to its end state, including portaled UI outside the shell. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

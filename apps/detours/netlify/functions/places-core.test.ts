@@ -1,0 +1,444 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import distance from '@turf/distance'
+import {
+  assembleResponse,
+  keepPlaces,
+  runPlacesRequest,
+  selectReviewCandidates,
+  type PlacesDeps,
+  type PlacesResult,
+  type RequestParams,
+} from './places-core'
+import type { NearbyPlace } from './tripadvisor'
+import {
+  NEARBY_CATEGORY_ATTRACTIONS,
+  NEARBY_CATEGORY_RESTAURANTS,
+} from './tripadvisor-constants'
+import { categoryPriorMean } from '../../src/bayesian'
+
+// All data below is invented. fetchImpl is a mock; nothing touches the network.
+
+const CENTER = { lat: 33.4484, lng: -112.074 }
+const PARAMS: RequestParams = { ...CENTER, radiusMi: 30 }
+const START_MS = 1_000_000
+
+interface Reply {
+  status?: number
+  body?: unknown
+  latencyMs?: number
+  hang?: boolean
+  throws?: boolean
+}
+interface Call {
+  url: string
+  headers: Record<string, string>
+  startedAt: number
+  abortedAt: number | null
+}
+
+interface SampleItem {
+  id: string
+  rating: number
+  count: number
+  lat: number
+  lng: number
+}
+
+function nearbyBody(items: SampleItem[]): unknown {
+  return {
+    data: items.map((it) => ({
+      location: {
+        id: it.id,
+        names: [{ name: `Sample ${it.id}`, primary: true }],
+        coordinates: { latitude: it.lat, longitude: it.lng },
+        traveler_ratings: { overall: { rating: it.rating, count: it.count } },
+      },
+    })),
+  }
+}
+
+/** n items near the center, distinct ratings (descending by index step) so ranks are stable. */
+function sampleItems(prefix: string, n: number, baseRating: number): SampleItem[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `${prefix}${i}`,
+    rating: Math.round((baseRating - i * 0.2) * 10) / 10,
+    count: 100,
+    lat: CENTER.lat + 0.01 * (i + 1),
+    lng: CENTER.lng,
+  }))
+}
+
+const isNearby = (url: string): boolean => url.includes('/locations/nearby')
+const isRestaurants = (url: string): boolean =>
+  new URL(url).searchParams.get('category') === NEARBY_CATEGORY_RESTAURANTS
+const reviewId = (url: string): string => {
+  const m = /\/locations\/([^/]+)\/reviews/.exec(url)
+  return decodeURIComponent((m?.[1] as string | undefined) ?? '')
+}
+const reviewBody = (iso: string): unknown => ({ data: [{ published_date: iso }] })
+
+function makeFetch(respond: (url: string) => Reply): {
+  fetchImpl: PlacesDeps['fetchImpl']
+  calls: Call[]
+} {
+  const calls: Call[] = []
+  const fetchImpl: PlacesDeps['fetchImpl'] = (url, init) => {
+    const call: Call = { url, headers: init.headers, startedAt: Date.now(), abortedAt: null }
+    calls.push(call)
+    const reply = respond(url)
+    return new Promise((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      init.signal.addEventListener('abort', () => {
+        call.abortedAt = Date.now()
+        if (timer !== undefined) clearTimeout(timer)
+        reject(new Error('aborted'))
+      })
+      const finish = (): void => {
+        if (reply.throws) {
+          reject(new Error('network down'))
+          return
+        }
+        const body = reply.body ?? {}
+        resolve({ ok: (reply.status ?? 200) < 400, status: reply.status ?? 200, json: async () => body })
+      }
+      if (reply.hang) return
+      if (reply.latencyMs && reply.latencyMs > 0) timer = setTimeout(finish, reply.latencyMs)
+      else finish()
+    })
+  }
+  return { fetchImpl, calls }
+}
+
+async function run(
+  respond: (url: string) => Reply,
+  opts: {
+    env?: PlacesDeps['env']
+    maxCalls?: number
+    deadlineMs?: number
+    params?: RequestParams
+  } = {},
+): Promise<{ result: PlacesResult; calls: Call[]; deadlineAt: number }> {
+  const { fetchImpl, calls } = makeFetch(respond)
+  const deadlineAt = Date.now() + (opts.deadlineMs ?? 7000)
+  const deps: PlacesDeps = {
+    fetchImpl,
+    env: opts.env ?? { TRIPADVISOR_API_KEY: 'test-key' },
+    deadline: { atMs: deadlineAt, now: Date.now },
+    ...(opts.maxCalls !== undefined ? { maxCalls: opts.maxCalls } : {}),
+  }
+  let done = false
+  const promise = runPlacesRequest(opts.params ?? PARAMS, deps).finally(() => {
+    done = true
+  })
+  for (let guard = 0; !done && guard < 1000; guard++) await vi.advanceTimersByTimeAsync(100)
+  return { result: await promise, calls, deadlineAt }
+}
+
+const FULL = (url: string): Reply => {
+  if (isNearby(url)) {
+    return {
+      body: isRestaurants(url)
+        ? nearbyBody(sampleItems('r', 8, 4.8))
+        : nearbyBody(sampleItems('a', 8, 4.7)),
+    }
+  }
+  return { body: reviewBody('2026-01-02T00:00:00Z') }
+}
+
+function datesOf(result: PlacesResult): Map<string, unknown> {
+  const out = new Map<string, unknown>()
+  for (const f of result.collection?.features ?? []) {
+    const p = f.properties as Record<string, unknown>
+    out.set(p.location_id as string, p.review_dates)
+  }
+  return out
+}
+
+describe('runPlacesRequest', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(START_MS)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('makes 2 Nearby calls then one reviews call per selected place (max 10); complete run is not partial', async () => {
+    const { result, calls } = await run(FULL)
+    const nearby = calls.filter((c) => isNearby(c.url))
+    const reviews = calls.filter((c) => !isNearby(c.url))
+    expect(nearby).toHaveLength(2)
+    const categories = nearby.map((c) => new URL(c.url).searchParams.get('category'))
+    expect(categories.sort()).toEqual([NEARBY_CATEGORY_ATTRACTIONS, NEARBY_CATEGORY_RESTAURANTS].sort())
+    for (const c of nearby) {
+      const q = new URL(c.url).searchParams
+      expect(q.get('unit')).toBe('MI')
+      expect(q.get('sort')).toBe('rating')
+      expect(q.get('size')).toBe('20')
+    }
+    expect(reviews).toHaveLength(10) // 16 kept places, capped at 10
+    expect(new Set(reviews.map((c) => reviewId(c.url))).size).toBe(10)
+    expect(result.status).toBe('ok')
+    expect(result.upstreamCalls).toBe(12)
+    expect(result.partial).toBe(false)
+    expect(result.collection?.features).toHaveLength(16)
+  })
+
+  it('sends X-API-Key on every call and Referer only when set and non-empty', async () => {
+    const withRef = await run(FULL, {
+      env: { TRIPADVISOR_API_KEY: 'test-key', TRIPADVISOR_REFERER: 'https://example.test/' },
+    })
+    expect(withRef.calls.length).toBeGreaterThan(2)
+    for (const c of withRef.calls) {
+      expect(c.headers['X-API-Key']).toBe('test-key')
+      expect(c.headers.Referer).toBe('https://example.test/')
+    }
+    for (const env of [
+      { TRIPADVISOR_API_KEY: 'test-key', TRIPADVISOR_REFERER: '' },
+      { TRIPADVISOR_API_KEY: 'test-key' },
+    ]) {
+      const r = await run(FULL, { env })
+      for (const c of r.calls) {
+        expect(c.headers['X-API-Key']).toBe('test-key')
+        expect('Referer' in c.headers).toBe(false)
+      }
+    }
+  })
+
+  it('maps 429 on a Nearby call to rate-limited with no reviews calls', async () => {
+    const { result, calls } = await run((url) =>
+      isNearby(url) && isRestaurants(url) ? { status: 429 } : FULL(url),
+    )
+    expect(result.status).toBe('rate-limited')
+    expect(calls.filter((c) => !isNearby(c.url))).toHaveLength(0)
+    expect(result.upstreamCalls).toBe(calls.length)
+  })
+
+  it('maps 429 on a reviews call to rate-limited and issues no further calls', async () => {
+    const { result, calls } = await run((url) => (isNearby(url) ? FULL(url) : { status: 429 }))
+    expect(result.status).toBe('rate-limited')
+    expect(result.collection).toBeUndefined()
+    // concurrency 2: at most the two in-flight reviews calls after the 2 Nearby calls
+    expect(calls.length).toBeLessThanOrEqual(4)
+    expect(calls.length).toBeLessThan(12)
+  })
+
+  it.each([401, 403])('maps %i on a Nearby call to upstream-auth', async (status) => {
+    const { result, calls } = await run((url) => (isNearby(url) ? { status } : FULL(url)))
+    expect(result.status).toBe('upstream-auth')
+    expect(calls.filter((c) => !isNearby(c.url))).toHaveLength(0)
+  })
+
+  it('maps 401 on a reviews call to upstream-auth', async () => {
+    const { result } = await run((url) => (isNearby(url) ? FULL(url) : { status: 401 }))
+    expect(result.status).toBe('upstream-auth')
+  })
+
+  it('uses the other category when one Nearby call fails', async () => {
+    const { result } = await run((url) =>
+      isNearby(url) && isRestaurants(url) ? { status: 500 } : FULL(url),
+    )
+    expect(result.status).toBe('ok')
+    const cats = new Set(
+      (result.collection?.features ?? []).map((f) => (f.properties as { category: string }).category),
+    )
+    expect([...cats]).toEqual(['attractions'])
+    expect(result.partial).toBe(false)
+  })
+
+  it('returns all-nearby-failed when both Nearby calls fail', async () => {
+    const { result, calls } = await run((url) =>
+      isNearby(url) ? { throws: true } : FULL(url),
+    )
+    expect(result.status).toBe('all-nearby-failed')
+    expect(calls).toHaveLength(2)
+  })
+
+  it('gives review_dates null for a failed reviews call only, and is not partial', async () => {
+    let failedId = ''
+    const { result } = await run((url) => {
+      if (isNearby(url)) return FULL(url)
+      if (failedId === '') failedId = reviewId(url)
+      return reviewId(url) === failedId ? { status: 500 } : FULL(url)
+    })
+    expect(result.status).toBe('ok')
+    expect(result.partial).toBe(false)
+    const dates = datesOf(result)
+    expect(dates.get(failedId)).toBeNull()
+    const withDates = [...dates.entries()].filter(([, v]) => Array.isArray(v))
+    expect(withDates).toHaveLength(9)
+    for (const [, v] of withDates) expect(v).toEqual(['2026-01-02T00:00:00.000Z'])
+  })
+
+  it('with maxCalls 5 skips only the lowest-ranked reviews calls and is partial', async () => {
+    const { result, calls } = await run(FULL, { maxCalls: 5 })
+    expect(calls.filter((c) => isNearby(c.url))).toHaveLength(2)
+    const reviews = calls.filter((c) => !isNearby(c.url)).map((c) => reviewId(c.url))
+    expect(reviews).toHaveLength(3)
+    const kept = keepPlaces(
+      nearbyPlaces('food', sampleItems('r', 8, 4.8)),
+      nearbyPlaces('attractions', sampleItems('a', 8, 4.7)),
+      CENTER,
+      PARAMS.radiusMi,
+    )
+    const expectedTop3 = selectReviewCandidates(kept).slice(0, 3).map((p) => p.locationId)
+    expect(reviews).toEqual(expectedTop3)
+    expect(result.status).toBe('ok')
+    expect(result.upstreamCalls).toBe(5)
+    expect(result.partial).toBe(true)
+    const dates = datesOf(result)
+    expect([...dates.values()].filter((v) => Array.isArray(v))).toHaveLength(3)
+  })
+
+  it('aborts a single call after 8 s when the deadline is further away', async () => {
+    const { result, calls } = await run(
+      (url) => (isNearby(url) && isRestaurants(url) ? { hang: true } : FULL(url)),
+      { deadlineMs: 60_000 },
+    )
+    const hung = calls.find((c) => isNearby(c.url) && isRestaurants(c.url)) as Call
+    expect(hung.abortedAt).toBe(hung.startedAt + 8000)
+    expect(result.status).toBe('ok')
+    expect(result.partial).toBe(false)
+    const cats = new Set(
+      (result.collection?.features ?? []).map((f) => (f.properties as { category: string }).category),
+    )
+    expect([...cats]).toEqual(['attractions'])
+  })
+
+  describe('deadline', () => {
+    it('before any Nearby success gives deadline-exceeded with no reviews calls', async () => {
+      const { result, calls, deadlineAt } = await run((url) =>
+        isNearby(url) ? { hang: true } : FULL(url),
+      )
+      expect(result.status).toBe('deadline-exceeded')
+      expect(calls).toHaveLength(2)
+      expect(calls.every((c) => isNearby(c.url))).toBe(true)
+      expect(Date.now()).toBe(deadlineAt)
+    })
+
+    it('after one Nearby success returns places with review_dates null everywhere and partial true', async () => {
+      const { result, calls } = await run((url) => {
+        if (!isNearby(url)) return FULL(url)
+        return isRestaurants(url)
+          ? { latencyMs: 1000, body: nearbyBody(sampleItems('r', 8, 4.8)) }
+          : { hang: true }
+      })
+      expect(result.status).toBe('ok')
+      expect(result.partial).toBe(true)
+      expect(calls.filter((c) => !isNearby(c.url))).toHaveLength(0)
+      const dates = datesOf(result)
+      expect(dates.size).toBe(8)
+      for (const v of dates.values()) expect(v).toBeNull()
+    })
+
+    it('during Phase 2 keeps dates from finished reviews calls and nulls the rest', async () => {
+      const slow = new Set<string>()
+      let seen = 0
+      const { result, calls } = await run((url) => {
+        if (isNearby(url)) return FULL(url)
+        seen += 1
+        if (seen <= 2) return { body: reviewBody('2026-02-03T00:00:00Z') }
+        slow.add(reviewId(url))
+        return { hang: true }
+      })
+      expect(result.status).toBe('ok')
+      expect(result.partial).toBe(true)
+      // 2 finished, then 2 hung until the deadline; the remaining 6 never started.
+      expect(calls.filter((c) => !isNearby(c.url))).toHaveLength(4)
+      const dates = datesOf(result)
+      const arrays = [...dates.entries()].filter(([, v]) => Array.isArray(v))
+      expect(arrays).toHaveLength(2)
+      for (const [, v] of arrays) expect(v).toEqual(['2026-02-03T00:00:00.000Z'])
+      for (const id of slow) expect(dates.get(id)).toBeNull()
+      expect([...dates.values()].filter((v) => v === null)).toHaveLength(14)
+    })
+  })
+})
+
+function nearbyPlaces(category: 'food' | 'attractions', items: SampleItem[]): NearbyPlace[] {
+  return items.map((it) => ({
+    locationId: it.id,
+    name: `Sample ${it.id}`,
+    category,
+    rating: it.rating,
+    numReviews: it.count,
+    lngLat: [it.lng, it.lat],
+  }))
+}
+
+function place(
+  id: string,
+  category: 'food' | 'attractions',
+  rating: number,
+  numReviews: number,
+  lat = CENTER.lat + 0.01,
+): NearbyPlace {
+  return { locationId: id, name: `Sample ${id}`, category, rating, numReviews, lngLat: [CENTER.lng, lat] }
+}
+
+describe('keepPlaces', () => {
+  it('drops a place just outside the radius and keeps one just inside', () => {
+    const p = place('edge', 'food', 4, 10, CENTER.lat + 0.3)
+    const d = distance([CENTER.lng, CENTER.lat], p.lngLat, { units: 'miles' })
+    expect(keepPlaces([p], [], CENTER, d + 0.001)).toHaveLength(1)
+    expect(keepPlaces([p], [], CENTER, d - 0.001)).toHaveLength(0)
+  })
+
+  it('dedupes by locationId keeping the restaurants copy first', () => {
+    const r = place('dup', 'food', 4.5, 10)
+    const a = { ...place('dup', 'attractions', 3.0, 99), name: 'Other name' }
+    const kept = keepPlaces([r], [a, place('only-a', 'attractions', 4, 5)], CENTER, 30)
+    expect(kept.map((p) => p.locationId)).toEqual(['dup', 'only-a'])
+    expect(kept[0]?.name).toBe('Sample dup')
+    expect(kept[0]?.rating).toBe(4.5)
+  })
+
+  it('maps category by source list', () => {
+    // Deliberately wrong input categories: the source list decides.
+    const kept = keepPlaces(
+      [place('x', 'attractions', 4, 5)],
+      [place('y', 'food', 4, 5)],
+      CENTER,
+      30,
+    )
+    expect(kept.map((p) => [p.locationId, p.category])).toEqual([
+      ['x', 'food'],
+      ['y', 'attractions'],
+    ])
+  })
+})
+
+describe('selectReviewCandidates', () => {
+  it('caps at 10', () => {
+    const places = Array.from({ length: 15 }, (_, i) => place(`p${i}`, 'food', 3 + i * 0.1, 50))
+    expect(selectReviewCandidates(places)).toHaveLength(10)
+    expect(selectReviewCandidates(places, 3)).toHaveLength(3)
+  })
+
+  it('ranks the better Bayesian rating first and breaks ties by locationId ascending', () => {
+    const places = [
+      place('b', 'food', 4, 40),
+      place('a', 'food', 4, 40),
+      place('z', 'food', 4.9, 40),
+    ]
+    expect(selectReviewCandidates(places).map((p) => p.locationId)).toEqual(['z', 'a', 'b'])
+  })
+
+  it('works with only one category present; an absent category has the 3.5 prior', () => {
+    const places = [place('f1', 'food', 4.5, 30), place('f2', 'food', 4.1, 30)]
+    expect(selectReviewCandidates(places).map((p) => p.locationId)).toEqual(['f1', 'f2'])
+    expect(categoryPriorMean(places, 'attractions')).toBe(3.5)
+  })
+})
+
+describe('assembleResponse', () => {
+  it('sets demo_data false, sequential ids, and null review_dates when absent', () => {
+    const fc = assembleResponse([place('p', 'food', 4, 5), place('q', 'attractions', 4, 5)], new Map())
+    expect(fc.features.map((f) => f.id)).toEqual([1, 2])
+    for (const f of fc.features) {
+      const props = f.properties as Record<string, unknown>
+      expect(props.demo_data).toBe(false)
+      expect(props.review_dates).toBeNull()
+    }
+  })
+})

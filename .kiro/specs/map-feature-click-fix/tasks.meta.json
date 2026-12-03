@@ -1,0 +1,365 @@
+{
+  "pbtResults": {
+    "2. Write preservation property tests (BEFORE implementing fix)": {
+      "status": "passed",
+      "lastRunTimestamp": 1796168136605
+    },
+    "7. Write the required property test for visible-layer picking": {
+      "status": "passed",
+      "lastRunTimestamp": 1796168917022
+    },
+    "9. Write the required property test for the scroll helper": {
+      "status": "passed",
+      "lastRunTimestamp": 1796169068995
+    }
+  },
+  "executionHistory": {
+    "1. Shared test fakes, pure handler extraction, and 1.1/1.2 reproduction tests on unchanged logic": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894289
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167900387
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168037184
+      }
+    ],
+    "2. Write preservation property tests (BEFORE implementing fix)": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894392
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168040660
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168146222
+      }
+    ],
+    "3. Write failing tests for hover cursor, empty click and hidden-layer picking (1.3, 1.5, 1.6)": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894571
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168148693
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168232375
+      }
+    ],
+    "4. Write failing tests for the selection outline and style swap (1.7, 1.4)": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894678
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168234809
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168307742
+      }
+    ],
+    "5. Write failing tests for scroll-into-view and list height (1.8, 1.9)": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894787
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168311262
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168379783
+      }
+    ],
+    "6.1 Create `skeleton/src/map/pick.ts`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894874
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168382265
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168438146
+      }
+    ],
+    "6.2 Update `skeleton/src/map/interaction.ts`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167894975
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168440907
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168477367
+      }
+    ],
+    "6.3 Add the `onClear` prop to `skeleton/src/map/MapShell.tsx`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895086
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168480184
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168513824
+      }
+    ],
+    "6.4 Create `skeleton/src/layers/selection.ts` and export it": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895257
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168516453
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168608848
+      }
+    ],
+    "6.5 Wire the outline and clear into `skeleton/src/ui/AppShell.tsx`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895360
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168611618
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168661597
+      }
+    ],
+    "6.6 Create `skeleton/src/ui/scroll-into-view.ts` and wire `RankedList.tsx`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895453
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168664171
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168726606
+      }
+    ],
+    "6.7 Add the list height bound to `skeleton/src/ui/shell.css`": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895554
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168729408
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168761731
+      }
+    ],
+    "6.8 Verify the bug condition tests now pass": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895661
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168764481
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168797493
+      }
+    ],
+    "6.9 Verify preservation tests still pass": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895750
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168800447
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168834937
+      }
+    ],
+    "7. Write the required property test for visible-layer picking": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167895950
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168838855
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168928515
+      }
+    ],
+    "8. Write the required property test for the selection outline": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167896048
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168931135
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169035068
+      }
+    ],
+    "9. Write the required property test for the scroll helper": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167896144
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169037791
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169077307
+      }
+    ],
+    "10. Write the pure-seam integration tests": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167896253
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169080085
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169198469
+      }
+    ],
+    "11. Preservation regression review of the list and the existing suites": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167896350
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169201113
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169240641
+      }
+    ],
+    "12. Checkpoint - Final verification and report": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796167896459
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169243150
+      },
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796169293538
+      }
+    ],
+    "6. Fix for map click selection, hover cursor, empty-click clear, selection outline, list scroll and list height": [
+      {
+        "executionId": "3a451a31-a1fb-4c81-a8b7-a8c607a8eea7",
+        "chatSessionId": "sess_2e7169f9-98fc-4c22-89f3-2226bca16cc2",
+        "timestamp": 1796168835056
+      }
+    ]
+  }
+}

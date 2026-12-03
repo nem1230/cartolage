@@ -1,6 +1,6 @@
 # ADR-009: Detours uses live Tripadvisor ratings and reviews, with an OSM demo fallback
 
-**Date:** 2026-11-29   **Status:** accepted. Supersedes ADR-003 (Foursquare) and the "fixture-only" Detours part of ADR-008.
+**Date:** 2026-11-29   **Status:** accepted; API details superseded by ADR-010
 
 ## Context
 Detours ranks places by quality and **recent reviews**. Real review data makes the impact story credible; synthetic ratings alone weaken it. The provider's terms must allow display next to a MapLibre map, and the app must stay up through Jan 29, 2027 without surprise costs.

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { Ornament } from './ornament';
 import type { ShellTheme } from './store';
 
 export interface ThemeToggleProps {
@@ -17,6 +18,7 @@ export function ThemeToggle({ theme, onChange }: ThemeToggleProps): ReactElement
       aria-label="Night map theme"
       onClick={() => onChange(night ? 'light' : 'night')}
     >
+      <Ornament role="themeToggleIcon" className="cl-theme-toggle-icon" />
       {night ? 'Night' : 'Light'}
     </button>
   );

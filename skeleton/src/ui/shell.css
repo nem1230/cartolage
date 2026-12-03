@@ -13,40 +13,102 @@
   --cl-space-3: var(--cl-space-md);
   --cl-space-4: var(--cl-space-lg);
 
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
+  /* Height of the bottom sheet at `peek`. Also lifts the map attribution clear of the sheet. */
+  --cl-sheet-peek-height: 5rem;
+  /* Tallest a floating card may be: the stack height minus the stack padding. */
+  --cl-card-max-height: calc(100vh - var(--cl-space-2xl) - 2 * var(--cl-space-lg));
+
+  position: relative;
   width: 100%;
+  /* `dvh` follows the mobile browser toolbar; `vh` is the fallback. */
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   background: var(--cl-color-bg);
   color: var(--cl-color-text);
+  font-family: var(--cl-font-ui);
   font-size: var(--cl-font-size-md);
   line-height: var(--cl-line-height-md);
+  /* Scores, weights, minutes, counts, and table cells line up. */
+  font-variant-numeric: tabular-nums;
 }
 
+@supports (height: 100dvh) {
+  .cl-shell {
+    --cl-card-max-height: calc(100dvh - var(--cl-space-2xl) - 2 * var(--cl-space-lg));
+  }
+}
+
+.cl-shell h1,
+.cl-shell h2,
+.cl-shell h3 {
+  font-family: var(--cl-font-display);
+}
+
+.cl-shell button,
+.cl-shell input,
+.cl-shell select,
+.cl-shell textarea {
+  font-family: inherit;
+}
+
+/* The map fills the whole shell. Panels float over it. */
 .cl-map-col {
-  position: relative;
+  position: absolute;
+  inset: 0;
   min-width: 0;
   min-height: 0;
 }
 
-.cl-side-col {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cl-space-3);
-  min-height: 0;
-  overflow-y: auto;
-  padding: var(--cl-space-3);
-  background: var(--cl-color-surface);
-  border-left: 1px solid var(--cl-color-border);
+/* Night only: a static fog vignette on the outer 10% of each map edge. Decorative and inert.
+   z-index 0 sits above the map canvas and below the cards (1), tooltip (2), and map controls
+   such as the attribution (2), so it never dims their text. The central 80% stays untinted. */
+.cl-shell[data-theme='night'] .cl-map-col::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--cl-color-bg) 60%, transparent), transparent 10%),
+    linear-gradient(to left, color-mix(in srgb, var(--cl-color-bg) 60%, transparent), transparent 10%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--cl-color-bg) 60%, transparent), transparent 10%),
+    linear-gradient(to top, color-mix(in srgb, var(--cl-color-bg) 60%, transparent), transparent 10%);
 }
 
-.cl-side-panel {
+/* Floating card stack (viewport >= 768 CSS px). It leaves the bottom edge free for the map attribution. */
+.cl-panels {
+  position: absolute;
+  top: 0;
+  bottom: var(--cl-space-2xl);
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--cl-space-3);
+  width: min(27rem, 100%);
+  padding: var(--cl-space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A focused control scrolled into view stays clear of the stack edges. */
+  scroll-padding: var(--cl-space-4);
+  /* Empty space between cards passes clicks to the map. */
+  pointer-events: none;
+}
+
+.cl-panels > * {
+  flex: none;
+  pointer-events: auto;
 }
 
 .cl-side-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
+}
+
+.cl-side-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -59,7 +121,10 @@
   line-height: var(--cl-line-height-lg);
 }
 
+/* Interactive targets are at least 24 x 24 CSS px (1.5rem at the default root size). */
 .cl-button {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
   padding: var(--cl-space-1) var(--cl-space-3);
   border: 1px solid var(--cl-color-border);
   border-radius: var(--cl-radius-sm);
@@ -67,9 +132,11 @@
   color: var(--cl-color-text);
   font: inherit;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color var(--cl-motion-fast) ease;
 }
 
+/* One visible focus ring for every control in the shell, including app panels. */
+.cl-shell :focus-visible,
 .cl-button:focus-visible,
 .cl-weight-input:focus-visible,
 .cl-ranked-list:focus-visible {
@@ -77,13 +144,22 @@
   outline-offset: 2px;
 }
 
+.cl-data-mode-banner {
+  padding: var(--cl-space-1) var(--cl-space-2);
+  border-radius: var(--cl-radius-sm);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
 .cl-data-mode-live {
   background: var(--cl-accent-soft);
 }
 
+/* Demo mode is a notice, not an error: it uses the notice color pair, never danger. */
 .cl-data-mode-demo {
-  border: 1px solid var(--cl-color-danger);
-  color: var(--cl-color-danger);
+  border: 1px solid var(--cl-color-noticeText);
+  background: var(--cl-color-notice);
+  color: var(--cl-color-noticeText);
 }
 
 .cl-status {
@@ -104,9 +180,63 @@
   margin: 0;
 }
 
+.cl-empty {
+  margin: 0;
+  color: var(--cl-color-textMuted);
+}
+
+.cl-weight-sliders {
+  display: grid;
+  gap: var(--cl-space-2);
+}
+
+.cl-weight-row {
+  display: grid;
+  gap: var(--cl-space-1);
+}
+
+.cl-weight-label {
+  color: var(--cl-color-text);
+}
+
+.cl-weight-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 1.5rem;
+  margin: 0;
+  accent-color: var(--cl-color-accent);
+}
+
+.cl-weight-message {
+  margin: 0;
+}
+
+
 .cl-why-table {
+  width: 100%;
+  border-collapse: collapse;
   font-size: var(--cl-font-size-sm);
 }
+
+.cl-why-table th,
+.cl-why-table td {
+  padding: var(--cl-space-1);
+  text-align: right;
+}
+
+.cl-why-table tbody th,
+.cl-why-table tfoot th {
+  font-weight: normal;
+}
+
+.cl-why-table .cl-why-factor {
+  text-align: left;
+}
+
+.cl-why-total {
+  font-weight: bold;
+}
+
 .cl-layer-picker {
   display: flex;
   flex-direction: column;
@@ -116,25 +246,56 @@
   border: 1px solid var(--cl-color-border);
   border-radius: var(--cl-radius-md);
 }
-.cl-layer-picker input:focus-visible {
-  outline: 2px solid var(--cl-color-accent);
-  outline-offset: 2px;
+
+.cl-layer-option {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  min-height: 1.5rem;
+}
+
+.cl-ranked-list {
+  max-height: max(40vh, 8rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
 }
 
 .cl-ranked-item {
-  transition: background-color 120ms ease;
+  display: flex;
+  gap: var(--cl-space-2);
+  padding: var(--cl-space-2);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-color-text);
+  cursor: pointer;
+  transition: background-color var(--cl-motion-fast) ease;
 }
 
-@media (max-width: 720px) {
-  .cl-shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 50vh minmax(0, 1fr);
-  }
+.cl-ranked-item.cl-selected {
+  background: var(--cl-accent-soft);
+}
 
-  .cl-side-col {
-    border-left: 0;
-    border-top: 1px solid var(--cl-color-border);
-  }
+.cl-ranked-item.cl-active {
+  outline: 2px solid var(--cl-color-accent);
+  outline-offset: -2px;
+}
+
+.cl-rank {
+  min-width: 2em;
+}
+
+.cl-label {
+  flex: 1;
+}
+/* App-supplied controls at the end of a ranked-list row; the label keeps its width. */
+.cl-row-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--cl-space-2);
+  margin-inline-start: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -146,4 +307,544 @@
     animation: none !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Decorative ornaments: inline SVG, colored by currentColor plus one accent. */
+.cl-ornament {
+  --cl-ornament-accent: var(--cl-color-accent);
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.cl-ornament > svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+/* Placement of the DOM ornaments. Sizes only; colors come from currentColor and the accent. */
+.cl-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-2);
+  min-width: 0;
+}
+
+.cl-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-1);
+}
+
+.cl-theme-toggle-icon > svg,
+.cl-tooltip-cap > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+/* Theme-toggle morph: the icon settles in when the Theme switches. The two keyframes look the same
+   but have different names, so the browser restarts the animation when data-theme changes.
+   Duration is the `base` token; the reduced-motion catch-all removes it and the icon rests in its end state. */
+.cl-shell[data-theme='night'] .cl-theme-toggle-icon {
+  animation: cl-toggle-morph-night var(--cl-motion-base) ease-out both;
+}
+
+.cl-shell[data-theme='light'] .cl-theme-toggle-icon {
+  animation: cl-toggle-morph-light var(--cl-motion-base) ease-out both;
+}
+
+@keyframes cl-toggle-morph-night {
+  from {
+    transform: rotate(-45deg) scale(0.6);
+    opacity: 0;
+  }
+
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cl-toggle-morph-light {
+  from {
+    transform: rotate(-45deg) scale(0.6);
+    opacity: 0;
+  }
+
+  to {
+    transform: rotate(0deg) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-shell[data-theme='night'] .cl-theme-toggle-icon,
+  .cl-shell[data-theme='light'] .cl-theme-toggle-icon {
+    animation: none;
+  }
+}
+
+.cl-divider {
+  display: flex;
+  justify-content: center;
+  color: var(--cl-color-textMuted);
+}
+
+/* Pattern growth: the divider pattern grows out from its left end. Transform and opacity only, so the
+   layout does not move. Duration is the `slow` token (600 ms, inside the 1,000 ms bound). The
+   reduced-motion block below removes the animation and the pattern rests in its end state. */
+.cl-divider > svg {
+  transform-origin: left center;
+  animation: cl-pattern-grow var(--cl-motion-slow) ease-out both;
+}
+
+@keyframes cl-pattern-grow {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-divider > svg {
+    animation: none;
+  }
+}
+
+.cl-divider > svg {
+  width: 100%;
+  height: 1rem;
+}
+
+.cl-card-collapsed .cl-divider {
+  display: none;
+}
+
+.cl-status-ornament,
+.cl-loader {
+  align-self: flex-start;
+}
+
+/* Loader: a small settle animation. Reduced motion (or the static class) shows the end state. */
+.cl-loader > svg {
+  animation: cl-loader-settle var(--cl-motion-slow) ease-in-out infinite alternate;
+}
+
+@keyframes cl-loader-settle {
+  from {
+    transform: translateY(-2px);
+  }
+
+  to {
+    transform: translateY(0);
+  }
+}
+
+.cl-skeleton-static .cl-loader > svg {
+  animation: none;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-loader > svg {
+    animation: none;
+    transform: none;
+  }
+}
+
+/* Visible to assistive technology only. */
+.cl-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Floating card: >= 92% opaque surface so text contrast never depends on the map. */
+.cl-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-lg);
+  background: color-mix(in srgb, var(--cl-color-surface) 94%, transparent);
+  box-shadow: var(--cl-elevation-card);
+  -webkit-backdrop-filter: blur(var(--cl-blur));
+  backdrop-filter: blur(var(--cl-blur));
+  color: var(--cl-color-text);
+}
+
+/* Cards in the stack are height-limited; the body scrolls, never the page. */
+.cl-panels .cl-card {
+  max-height: var(--cl-card-max-height);
+}
+
+/* The title card is not collapsible, so it has no header row of its own. */
+.cl-brand-card {
+  gap: var(--cl-space-2);
+  padding: var(--cl-space-2) var(--cl-space-3) var(--cl-space-3);
+}
+
+.cl-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cl-space-2);
+  padding: var(--cl-space-2) var(--cl-space-3);
+}
+
+.cl-card-title {
+  margin: 0;
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-lg);
+  line-height: var(--cl-line-height-lg);
+}
+
+.cl-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: 0;
+}
+
+.cl-card-chevron {
+  width: 1.25rem;
+  height: 1.25rem;
+  transition: transform var(--cl-motion-base) ease;
+}
+
+.cl-card-collapsed .cl-card-chevron {
+  transform: rotate(-90deg);
+}
+
+.cl-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding: var(--cl-space-3);
+  padding: 0 var(--cl-space-3) var(--cl-space-3);
+}
+
+.cl-card-body[hidden] {
+  display: none;
+}
+
+/* Bottom sheet (viewport < 768 CSS px): height changes through classes only. */
+.cl-sheet {
+  --cl-sheet-height: var(--cl-sheet-peek-height);
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: var(--cl-sheet-height);
+  border: 1px solid var(--cl-color-border);
+  border-bottom: 0;
+  border-radius: var(--cl-radius-lg) var(--cl-radius-lg) 0 0;
+  background: color-mix(in srgb, var(--cl-color-surface) 94%, transparent);
+  box-shadow: var(--cl-elevation-card);
+  -webkit-backdrop-filter: blur(var(--cl-blur));
+  backdrop-filter: blur(var(--cl-blur));
+  color: var(--cl-color-text);
+  transition: height var(--cl-motion-base) ease;
+}
+
+.cl-sheet-peek {
+  --cl-sheet-height: var(--cl-sheet-peek-height);
+}
+
+.cl-sheet-half {
+  --cl-sheet-height: 50vh;
+}
+
+.cl-sheet-full {
+  --cl-sheet-height: calc(100vh - var(--cl-space-2xl));
+}
+
+/* Mobile browsers: `dvh` excludes the collapsing toolbar. `vh` above is the fallback. */
+@supports (height: 100dvh) {
+  .cl-sheet-half {
+    --cl-sheet-height: 50dvh;
+  }
+
+  .cl-sheet-full {
+    --cl-sheet-height: calc(100dvh - var(--cl-space-2xl));
+  }
+}
+
+/* Keep the map attribution above the sheet at its peek height. */
+.cl-shell-sheet .maplibregl-ctrl-bottom-right {
+  bottom: var(--cl-sheet-peek-height);
+}
+
+.cl-sheet-handle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2rem;
+  padding: var(--cl-space-1) 0;
+  border: 0;
+  border-radius: var(--cl-radius-lg) var(--cl-radius-lg) 0 0;
+  background: transparent;
+}
+
+.cl-sheet-grip {
+  width: 2.5rem;
+  height: 0.25rem;
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-color-textMuted);
+}
+
+.cl-sheet-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--cl-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: var(--cl-space-3);
+  padding: 0 var(--cl-space-3) var(--cl-space-3);
+}
+
+/* A panel block inside the sheet, where there is no Card around it. */
+.cl-sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
+  padding-top: var(--cl-space-3);
+  border-top: 1px solid var(--cl-color-border);
+}
+
+.cl-section-title {
+  margin: 0;
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-lg);
+  line-height: var(--cl-line-height-lg);
+}
+/* One look for every heading inside a card or sheet section (h3). An icon before the text lines up. */
+.cl-subheading {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  margin: var(--cl-space-md) 0 var(--cl-space-xs);
+  font-family: var(--cl-font-display);
+  font-size: var(--cl-font-size-md);
+  line-height: var(--cl-line-height-md);
+  font-weight: 600;
+  color: var(--cl-color-text);
+}
+.cl-subheading:first-child {
+  margin-top: 0;
+}
+/* A one-line explanation under a sub-heading. */
+.cl-hint {
+  margin: 0 0 var(--cl-space-xs);
+  color: var(--cl-color-textMuted);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+}
+
+/* First-load skeleton: placeholder rows with a shimmer, static under Reduced_Motion. */
+.cl-skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cl-skeleton-row {
+  height: 2rem;
+  border-radius: var(--cl-radius-md);
+  background-color: var(--cl-color-border);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--cl-color-surface) 60%, transparent) 50%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 50% 100%;
+  animation: cl-skeleton-shimmer var(--cl-motion-slow) linear infinite;
+}
+
+@keyframes cl-skeleton-shimmer {
+  from {
+    background-position: -100% 0;
+  }
+
+  to {
+    background-position: 200% 0;
+  }
+}
+
+.cl-skeleton-static .cl-skeleton-row {
+  background-image: none;
+  animation: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl-skeleton-row {
+    background-image: none;
+    animation: none;
+    transition: none;
+  }
+}
+/* Map tooltip: a pill beside the hovered or focused feature. Position comes from --cl-tooltip-x/y. */
+.cl-tooltip {
+  position: absolute;
+  left: var(--cl-tooltip-x, 0);
+  top: var(--cl-tooltip-y, 0);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-1);
+  box-sizing: border-box;
+  max-width: min(20rem, 100%);
+  padding: var(--cl-space-1) var(--cl-space-3);
+  border: 1px solid var(--cl-color-border);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  box-shadow: var(--cl-elevation-raised);
+  font-family: var(--cl-font-ui);
+  font-size: var(--cl-font-size-md);
+  line-height: var(--cl-line-height-md);
+  overflow-wrap: anywhere;
+}
+
+/* Legend card: floats at the top right of the map, clear of the card stack (left) and the attribution (bottom right). */
+.cl-legend-card {
+  position: absolute;
+  top: var(--cl-space-lg);
+  right: var(--cl-space-lg);
+  z-index: 1;
+  box-sizing: border-box;
+  gap: var(--cl-space-2);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--cl-space-lg));
+  padding: var(--cl-space-2) var(--cl-space-3) var(--cl-space-3);
+}
+
+/* Beside the 27rem card stack: whatever width is left, never underneath it. */
+.cl-shell-cards .cl-legend-card {
+  max-width: min(24rem, calc(100% - 27rem - 3 * var(--cl-space-lg)));
+}
+
+.cl-legend-title {
+  font-size: var(--cl-font-size-md);
+  line-height: var(--cl-line-height-md);
+}
+
+.cl-legend-bar {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cl-legend-segment {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--cl-space-1);
+  min-width: 3.5rem;
+}
+
+.cl-legend-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* Decorative segment shape beside the swatch; the swatch keeps the class color. */
+.cl-legend-joint {
+  color: var(--cl-color-textMuted);
+}
+
+.cl-legend-joint.cl-ornament > svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.cl-legend-swatch {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 0.75rem;
+  /* Swatch edge against the card is a meaningful graphic: 3:1 or better. */
+  outline: 1px solid var(--cl-color-textMuted);
+  outline-offset: -1px;
+}
+
+.cl-legend-label {
+  color: var(--cl-color-text);
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+  overflow-wrap: anywhere;
+}
+
+.cl-legend-empty {
+  font-size: var(--cl-font-size-sm);
+}
+
+.cl-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cl-space-1);
+}
+
+.cl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cl-space-1);
+  box-sizing: border-box;
+  min-width: 1.5rem;
+  min-height: 1.75rem;
+  padding: var(--cl-space-1) var(--cl-space-3);
+  border: 1px solid var(--cl-color-textMuted);
+  border-radius: var(--cl-radius-lg);
+  background: var(--cl-color-surface);
+  color: var(--cl-color-text);
+  font: inherit;
+  font-size: var(--cl-font-size-sm);
+  line-height: var(--cl-line-height-sm);
+  cursor: pointer;
+  transition: background-color var(--cl-motion-fast) ease;
+}
+
+/* Active state: tinted fill, accent border, and a check mark, so color is not the only cue. */
+.cl-chip-active {
+  border: 2px solid var(--cl-color-accent);
+  background: var(--cl-accent-soft);
+  font-weight: bold;
+}
+
+.cl-chip-check {
+  width: 1rem;
+  height: 1rem;
 }

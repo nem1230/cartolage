@@ -10,11 +10,7 @@ export interface DataModeBannerProps {
 export function DataModeBanner({ dataMode, demoBannerText }: DataModeBannerProps): ReactElement {
   const demo = dataMode === 'demo';
   return (
-    <div
-      className={`cl-data-mode-banner cl-data-mode-${dataMode}`}
-      role="status"
-      style={{ padding: '6px 10px', borderRadius: 4, fontSize: 'var(--cl-font-size-sm, 0.875rem)' }}
-    >
+    <div className={`cl-data-mode-banner cl-data-mode-${dataMode}`} role="status">
       {demo ? demoBannerText : 'Live data'}
     </div>
   );

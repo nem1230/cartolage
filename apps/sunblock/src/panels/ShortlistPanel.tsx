@@ -22,6 +22,8 @@ import type { Collection, PanelProps } from '@cartolage/skeleton';
 import { SUNBLOCK_ATTRIBUTION } from '../adapters/sunblock-adapter';
 import { tractLabel } from '../adapters/tract-item';
 import type { TractItem } from '../adapters/tract-item';
+import type { PhaseNumber } from '../ornaments';
+import { PhaseIcon } from './PhaseIcon';
 import { buildShortlistCsv } from './shortlist-csv';
 
 const PHASES = [
@@ -58,16 +60,9 @@ function ShortlistRow({
   return (
     <li
       ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.6 : 1,
-        display: 'flex',
-        gap: 4,
-        alignItems: 'center',
-        flexWrap: 'wrap',
-        padding: '4px 0',
-      }}
+      // Computed drag geometry is the only inline style; the rest is in index.css.
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? 'sb-shortlist-row is-dragging' : 'sb-shortlist-row'}
     >
       <button
         type="button"
@@ -77,7 +72,7 @@ function ShortlistRow({
       >
         ⠿
       </button>
-      <span style={{ flex: 1 }}>{label}</span>
+      <span className="sb-shortlist-label">{label}</span>
       <button
         type="button"
         aria-label={`Move ${label} up`}
@@ -127,9 +122,12 @@ function BucketList(props: {
   const { setNodeRef } = useDroppable({ id: props.bucketId });
   return (
     <section aria-label={props.label}>
-      <h4>{props.label}</h4>
+      <h3 className="cl-subheading sb-phase-heading">
+        <PhaseIcon phase={Math.min(props.bucketIndex + 1, 3) as PhaseNumber} />
+        {props.label}
+      </h3>
       <SortableContext items={props.itemIds} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} style={{ listStyle: 'none', margin: 0, padding: 0, minHeight: 24 }}>
+        <ul ref={setNodeRef} className="sb-shortlist-list">
           {props.itemIds.map((id, position) => {
             const tract = props.items[id];
             if (tract === undefined) return null;
@@ -226,9 +224,8 @@ export function ShortlistPanel({ selected, items }: PanelProps<TractItem>): Reac
   const total = Object.keys(collection.items).length;
 
   return (
-    <section aria-label="Shortlist">
-      <h3>Shortlist</h3>
-      <div style={{ display: 'flex', gap: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+    <section aria-label="Shortlist" className="sb-shortlist">
+      <div className="sb-shortlist-toolbar">
         <label>
           Phase{' '}
           <select value={phaseId} onChange={(e) => setPhaseId(e.target.value)}>
