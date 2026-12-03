@@ -495,8 +495,9 @@ describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
   it('logs path and status for other failures, with the location id masked', async () => {
     const lines: string[] = []
     await run((url) => (isNearby(url) ? FULL(url) : { status: 500 }), { log: (l) => lines.push(l) })
-    expect(lines.length).toBeGreaterThan(0)
-    for (const line of lines) expect(line).toBe('places: upstream /api/locations/{id}/reviews -> 500')
+    const failures = lines.filter((l) => l.startsWith('places: upstream'))
+    expect(failures).toHaveLength(10)
+    for (const line of failures) expect(line).toBe('places: upstream /api/locations/{id}/reviews -> 500')
   })
 
   it('never logs the key, headers, query string, or a full body', async () => {
@@ -521,6 +522,98 @@ describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
       const message = /field_errors="([^"]*)"/.exec(line)?.[1] ?? ''
       expect(message.length).toBe(200)
       expect(message.startsWith(LIMIT_MESSAGE)).toBe(true)
+    }
+  })
+})
+
+describe('runPlacesRequest: live Terra shapes (regression)', () => {
+  // Invented data in Terra's shapes: names as { language, value, primary }, the Phoenix centroid
+  // for approximately geocoded places, and the empty reviews page with pagination.
+  const CENTROID = { lat: 33.44838, lng: -112.07404 }
+  const terraItem = (id: string, lat: number, lng: number) => ({
+    location: {
+      id,
+      names: [
+        { language: 'es', value: `Muestra ${id}`, primary: false },
+        { language: 'en', value: `Invented ${id}`, primary: true },
+      ],
+      coordinates: { latitude: lat, longitude: lng },
+      traveler_ratings: { overall: { rating: 4.2, count: 40 } },
+    },
+  })
+  const EMPTY_REVIEWS = { data: [], pagination: { page: 1, size: 5, total_pages: 0, total_elements: 0 } }
+
+  /** Restaurants: 3 precise, 1 at the centroid, 3 sharing one pair. Attractions: 2 precise. */
+  const respond = (url: string): Reply => {
+    if (!isNearby(url)) return { body: url.includes('/r0/') ? EMPTY_REVIEWS : reviewBody('2026-01-02T00:00:00Z') }
+    if (!isRestaurants(url)) {
+      return { body: { data: [terraItem('a0', 33.47, -112.05), terraItem('a1', 33.48, -112.04)] } }
+    }
+    return {
+      body: {
+        data: [
+          terraItem('r0', 33.46, -112.06),
+          terraItem('r1', 33.465, -112.061),
+          terraItem('r2', 33.47, -112.062),
+          terraItem('rc', CENTROID.lat, CENTROID.lng),
+          terraItem('s0', 33.5, -112.0),
+          terraItem('s1', 33.5, -112.0),
+          terraItem('s2', 33.5, -112.0),
+        ],
+      },
+    }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(START_MS)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('keeps places named with value, drops approximate ones, and counts them', async () => {
+    const { result } = await run(respond, { params: { ...CENTER, radiusMi: 5 } })
+    expect(result.status).toBe('ok')
+    const features = result.collection?.features ?? []
+    expect(features.map((f) => f.properties?.location_id)).toEqual(['r0', 'r1', 'r2', 'a0', 'a1'])
+    expect(features[0]?.properties?.name).toBe('Invented r0')
+    expect(result.collection?.approximateExcluded).toBe(4)
+  })
+
+  it('reports approximateExcluded 0 when nothing is approximate', async () => {
+    const { result } = await run(FULL)
+    expect(result.collection?.approximateExcluded).toBe(0)
+  })
+
+  it('gives [] review dates for the empty reviews page', async () => {
+    const { result } = await run(respond, { params: { ...CENTER, radiusMi: 5 } })
+    expect(datesOf(result).get('r0')).toEqual([])
+    expect(datesOf(result).get('r1')).toEqual(['2026-01-02T00:00:00.000Z'])
+  })
+
+  it('logs one count line per Nearby search and one per reviews call without dates, nothing else', async () => {
+    const lines: string[] = []
+    await run(respond, { params: { ...CENTER, radiusMi: 5 }, log: (l) => lines.push(l) })
+    expect(lines).toEqual([
+      `places: nearby ${NEARBY_CATEGORY_RESTAURANTS} returned 7, parsed 7, approximate 4`,
+      `places: nearby ${NEARBY_CATEGORY_ATTRACTIONS} returned 2, parsed 2, approximate 0`,
+      'places: reviews returned 0 reviews, no dates',
+    ])
+  })
+
+  it('logs no key, place names, or ids', async () => {
+    const lines: string[] = []
+    const noDates = (url: string): Reply =>
+      isNearby(url) ? respond(url) : { body: { data: [{ text: 'Invented review text', rating: 5 }] } }
+    await run(noDates, {
+      params: { ...CENTER, radiusMi: 5 },
+      env: { TRIPADVISOR_API_KEY: 'invented-key-91e2' },
+      log: (l) => lines.push(l),
+    })
+    expect(lines).toContain('places: reviews returned 1 reviews, no dates')
+    for (const line of lines) {
+      expect(line).not.toMatch(/invented-key|Invented|Muestra|review text|\b[ras][0-9c]\b/)
     }
   })
 })

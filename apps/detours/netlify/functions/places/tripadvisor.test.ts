@@ -7,6 +7,8 @@ import {
   buildNearbyUrl,
   buildReviewsUrl,
   buildUpstreamHeaders,
+  dataItemCount,
+  excludeApproximate,
   liveRadiusMi,
   parseFieldErrors,
   parseNearbyResponse,
@@ -15,9 +17,11 @@ import {
 import {
   NEARBY_CATEGORY_ATTRACTIONS,
   NEARBY_CATEGORY_RESTAURANTS,
+  APPROXIMATE_CENTROID_LNGLAT,
   REVIEW_DATE_FIELDS,
   TERRA_MAX_RADIUS_MI,
 } from './tripadvisor-constants'
+import type { NearbyPlace } from './tripadvisor'
 
 // Invented Terra-shaped fields.
 const fields = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -92,7 +96,123 @@ describe('parseNearbyResponse', () => {
   })
 })
 
+describe('parseNearbyResponse: Terra name shape (regression)', () => {
+  // Terra's shape: { language, value, primary }. Invented names.
+  it('reads value, preferring the primary entry', () => {
+    const names = [
+      { language: 'es', value: 'Cafe de Muestra', primary: false },
+      { language: 'en', value: 'Sample Corner Cafe', primary: true },
+    ]
+    expect(parse(fields({ names }))[0]?.name).toBe('Sample Corner Cafe')
+  })
+
+  it('uses the first entry with a value when none is primary, and keeps the place', () => {
+    const names = [{ language: 'en', value: '' }, { language: 'en', value: 'Invented Diner' }]
+    const out = parse(fields({ names }))
+    expect(out).toHaveLength(1)
+    expect(out[0]?.name).toBe('Invented Diner')
+  })
+
+  it('prefers value over name, and falls back to name', () => {
+    expect(parse(fields({ names: [{ value: 'From Value', name: 'From Name', primary: true }] }))[0]?.name).toBe(
+      'From Value',
+    )
+    expect(parse(fields({ names: [{ name: 'Only Name', primary: true }] }))[0]?.name).toBe('Only Name')
+  })
+
+  it('keeps every item of a Terra-shaped page', () => {
+    const items = [1, 2, 3].map((i) =>
+      wrapped({ id: `loc-${i}`, names: [{ language: 'en', value: `Sample ${i}`, primary: true }] }),
+    )
+    expect(parse(...items).map((p) => p.name)).toEqual(['Sample 1', 'Sample 2', 'Sample 3'])
+  })
+})
+
+describe('excludeApproximate (regression)', () => {
+  const place = (id: string, lngLat: [number, number]): NearbyPlace => ({
+    locationId: id,
+    name: `Sample ${id}`,
+    category: 'food',
+    rating: 4,
+    numReviews: 10,
+    lngLat,
+  })
+  const [cLng, cLat] = APPROXIMATE_CENTROID_LNGLAT
+
+  it('holds the Phoenix centroid as [lng, lat]', () => {
+    expect(APPROXIMATE_CENTROID_LNGLAT).toEqual([-112.07404, 33.44838])
+  })
+
+  it('drops places at the centroid to 4 decimals only', () => {
+    const { kept, excluded } = excludeApproximate([
+      place('exact', [cLng, cLat]),
+      place('rounded', [-112.074041, 33.448379]),
+      place('near', [-112.0745, 33.4484]),
+      place('far', [-111.94, 33.42]),
+    ])
+    expect(kept.map((p) => p.locationId)).toEqual(['near', 'far'])
+    expect(excluded).toBe(2)
+  })
+
+  it('drops every place at a pair shared by 3 or more, keeps pairs shared by 2', () => {
+    const shared3: [number, number] = [-111.9, 33.5]
+    const shared2: [number, number] = [-112.1, 33.6]
+    const { kept, excluded } = excludeApproximate([
+      place('a', shared3),
+      place('b', shared3),
+      place('c', shared3),
+      place('d', shared2),
+      place('e', shared2),
+      place('f', [-112.2, 33.7]),
+    ])
+    expect(kept.map((p) => p.locationId)).toEqual(['d', 'e', 'f'])
+    expect(excluded).toBe(3)
+  })
+
+  it('returns everything for an empty or all-distinct list', () => {
+    expect(excludeApproximate([])).toEqual({ kept: [], excluded: 0 })
+    const distinct = [place('x', [-112.2, 33.5]), place('y', [-112.3, 33.5])]
+    expect(excludeApproximate(distinct)).toEqual({ kept: distinct, excluded: 0 })
+  })
+})
+
 describe('parseReviewDates', () => {
+  // Invented reviews in Terra's shape: publish_ts on each element, plus fields that must be ignored.
+  const terraReview = (over: Record<string, unknown>) => ({
+    id: 900001,
+    rating: 4,
+    trip_type: 'FAMILY',
+    title: [{ language: 'en', value: 'Invented title', primary: true }],
+    text: [{ language: 'en', value: 'Invented review text.', primary: true }],
+    user: { username: 'sample_user' },
+    photos: [],
+    subratings: [],
+    ...over,
+  })
+
+  it('reads publish_ts from Terra reviews, not travel_date (regression)', () => {
+    const body = {
+      data: [
+        terraReview({ publish_ts: '2026-10-05T12:30:00.000Z', travel_date: '2026-09' }),
+        terraReview({ publish_ts: '2026-07-21T08:00:00.000Z', travel_date: '2025-01' }),
+      ],
+      pagination: { page: 1, size: 2, total_pages: 3, total_elements: 6 },
+    }
+    expect(parseReviewDates(body)).toEqual(['2026-10-05T12:30:00.000Z', '2026-07-21T08:00:00.000Z'])
+  })
+
+  it('does not take travel_date as a publish date (regression)', () => {
+    expect(REVIEW_DATE_FIELDS[0]).toBe('publish_ts')
+    expect(REVIEW_DATE_FIELDS).not.toContain('travel_date')
+    expect(parseReviewDates({ data: [terraReview({ travel_date: '2026-09' })] })).toBeNull()
+  })
+
+  it('treats the live empty shape (data [] plus pagination) as zero reviews (regression)', () => {
+    const body = { data: [], pagination: { page: 1, size: 2, total_pages: 0, total_elements: 0 } }
+    expect(parseReviewDates(body)).toEqual([])
+    expect(dataItemCount(body)).toBe(0)
+  })
+
   it('uses the first parseable field per review', () => {
     const body = {
       data: [

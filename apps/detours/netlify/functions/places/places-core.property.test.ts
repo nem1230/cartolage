@@ -60,10 +60,11 @@ function nearbyBody(
       location: {
         id,
         names: [{ name: `${prefix} ${id}`, primary: true }],
-        // ~0.01 degree is under 1 mile; 3 degrees of latitude is far outside 60 miles.
+        // ~0.01 degree is under 1 mile; 3 degrees of latitude is far outside 60 miles. The
+        // per-item 0.0001 step keeps pairs distinct so none is dropped as a shared approximate point.
         coordinates: {
           latitude: center.lat + (outOfRadius[i] ? (center.lat > 0 ? -3 : 3) : 0.01),
-          longitude: center.lng + 0.01,
+          longitude: center.lng + 0.01 + i * 0.0001,
         },
         traveler_ratings: { overall: { rating: (ratings[i] as number) / 10, count: 5 + i * 7 } },
       },

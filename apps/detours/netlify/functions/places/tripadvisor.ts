@@ -1,5 +1,10 @@
 // Pure Terra request and response shapes. No network calls, no src/ imports.
-import { REVIEW_DATE_FIELDS, TERRA_MAX_RADIUS_MI } from './tripadvisor-constants'
+import {
+  APPROXIMATE_CENTROID_LNGLAT,
+  REVIEW_DATE_FIELDS,
+  SHARED_COORDINATE_MIN_PLACES,
+  TERRA_MAX_RADIUS_MI,
+} from './tripadvisor-constants'
 
 export const TERRA_BASE_URL = 'https://terra.tripadvisor.com/api'
 
@@ -68,12 +73,44 @@ function nonEmptyString(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined
 }
 
+/** Terra sends `{ language, value, primary }`; `name` is kept as a fallback. */
+function nameText(entry: Record<string, unknown>): string | undefined {
+  return nonEmptyString(entry.value) ?? nonEmptyString(entry.name)
+}
+
 function pickName(names: unknown): string | undefined {
   if (!Array.isArray(names)) return undefined
   const entries = names.filter(isRecord)
-  const primary = entries.find((n) => n.primary === true && nonEmptyString(n.name))
-  const chosen = primary ?? entries.find((n) => nonEmptyString(n.name))
-  return chosen ? nonEmptyString(chosen.name) : undefined
+  const primary = entries.find((n) => n.primary === true && nameText(n) !== undefined)
+  const chosen = primary ?? entries.find((n) => nameText(n) !== undefined)
+  return chosen ? nameText(chosen) : undefined
+}
+
+/** Number of items in a Terra body's `data` array (Nearby or reviews; 0 when malformed). */
+export function dataItemCount(body: unknown): number {
+  return isRecord(body) && Array.isArray(body.data) ? body.data.length : 0
+}
+
+const roundTo4 = (n: number): number => Math.round(n * 1e4) / 1e4
+
+/**
+ * Splits one Nearby response's places into kept and approximate. Approximate means at
+ * APPROXIMATE_CENTROID_LNGLAT (to 4 decimals), or at a coordinate pair that
+ * SHARED_COORDINATE_MIN_PLACES or more places in the same response share exactly.
+ */
+export function excludeApproximate(places: readonly NearbyPlace[]): {
+  kept: NearbyPlace[]
+  excluded: number
+} {
+  const [cLng, cLat] = APPROXIMATE_CENTROID_LNGLAT
+  const key = (p: NearbyPlace): string => `${p.lngLat[0]},${p.lngLat[1]}`
+  const counts = new Map<string, number>()
+  for (const p of places) counts.set(key(p), (counts.get(key(p)) ?? 0) + 1)
+  const kept = places.filter((p) => {
+    const atCentroid = roundTo4(p.lngLat[0]) === roundTo4(cLng) && roundTo4(p.lngLat[1]) === roundTo4(cLat)
+    return !atCentroid && (counts.get(key(p)) ?? 0) < SHARED_COORDINATE_MIN_PLACES
+  })
+  return { kept, excluded: places.length - kept.length }
 }
 
 export function parseNearbyResponse(body: unknown, category: Category): NearbyPlace[] {

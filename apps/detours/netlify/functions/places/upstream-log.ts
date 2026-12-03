@@ -1,6 +1,7 @@
-// Pure formatting for the one log line written per failed upstream call. The line carries the
+// Pure formatting for the function's log lines. A failed upstream call gives one line with the
 // endpoint path (no query string, location ids masked), the HTTP status, and Terra's
-// `field_errors` message. Never the key, headers, or a response body.
+// `field_errors` message. Each Nearby search and each reviews call without dates gives one line of
+// counts. Never the key, headers, place names, review text, or a response body.
 
 /** Longest `field_errors` message kept in a log line, in characters. */
 export const MAX_FIELD_ERRORS_CHARS = 200
@@ -48,4 +49,17 @@ export function formatUpstreamFailure(
     line += ` field_errors="${oneLine.slice(0, MAX_FIELD_ERRORS_CHARS)}"`
   }
   return redact(line, secrets)
+}
+
+/** Counts only, for example `places: nearby RESTAURANT returned 20, parsed 18, approximate 3`. */
+export function formatNearbySummary(
+  category: string,
+  counts: { returned: number; parsed: number; approximate: number },
+): string {
+  return `places: nearby ${category} returned ${counts.returned}, parsed ${counts.parsed}, approximate ${counts.approximate}`
+}
+
+/** For a successful reviews call that gave no usable dates. Counts only: no id, name, or text. */
+export function formatReviewsWithoutDates(reviewCount: number): string {
+  return `places: reviews returned ${reviewCount} reviews, no dates`
 }
