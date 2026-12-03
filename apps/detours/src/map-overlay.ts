@@ -18,6 +18,7 @@ import type {
 import type { PlaceItem } from './adapters/place-item';
 import { detoursMapImages, pinOutlineColor, routePatternImagePrefix, stopPinImagePrefix } from './map-images';
 import { getPublishedItinerary, subscribeItinerary } from './itinerary-store';
+import { getLiveCoverage, subscribeLiveCoverage, withLiveCoverage } from './live-coverage';
 import { NO_TRANSITION, PIN_SETTLED_FRAME, createPinAnimator, pinFrameStyles } from './pin-animation';
 import { PATTERN_SETTLED_FRAME, byGrowthFrame, createPatternGrowthAnimator } from './pattern-growth';
 import { SETTLED_PIN, createPinRevealTracker } from './pin-drop';
@@ -375,20 +376,23 @@ export const pinAnimator = createPinAnimator({ tracker: pinRevealTracker });
  */
 export const patternGrowthAnimator = createPatternGrowthAnimator();
 
-/** Rebuild on itinerary changes and on each animation frame change. */
+/** Rebuild on itinerary changes, on each animation frame change, and when the live coverage changes. */
 function subscribeOverlayState(listener: () => void): () => void {
   const stopItinerary = subscribeItinerary(listener);
   const stopAnimation = pinAnimator.subscribe(listener);
   const stopGrowth = patternGrowthAnimator.subscribe(listener);
+  const stopCoverage = subscribeLiveCoverage(listener);
   return () => {
     stopItinerary();
     stopAnimation();
     stopGrowth();
+    stopCoverage();
   };
 }
 
 /**
- * `config.mapOverlay` for Detours. It reads the itinerary published by `ItineraryPanel`, and its
+ * `config.mapOverlay` for Detours. It reads the itinerary published by `ItineraryPanel` and the live
+ * coverage circle (drawn only while the live search radius is capped), and its
  * `subscribe` makes the shell rebuild the overlay whenever that itinerary changes and while pins
  * animate in.
  */
@@ -397,7 +401,7 @@ export const detoursMapOverlay: MapOverlayBuilder<PlaceItem> = Object.assign(
     const itinerary = getPublishedItinerary();
     const { reveals, frames } = pinAnimator.step(stopPinIds(itinerary));
     const growth = patternGrowthAnimator.step(routeDays(itinerary, frames));
-    return buildMapOverlay(itinerary, theme, reveals, frames, growth);
+    return withLiveCoverage(buildMapOverlay(itinerary, theme, reveals, frames, growth), getLiveCoverage(), theme);
   },
   { subscribe: subscribeOverlayState },
 );

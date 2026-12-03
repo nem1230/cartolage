@@ -26,12 +26,12 @@ const named = (n: string) => sources.filter((s) => s.name === n)[0]
 
 describe('netlify function static policy checks', () => {
   it('finds the function modules', () => {
-    for (const n of ['places.ts', 'places-core.ts', 'tripadvisor.ts']) {
+    for (const n of ['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts']) {
       expect(named(n), n).toBeDefined()
     }
   })
 
-  it.each(['places.ts', 'places-core.ts', 'tripadvisor.ts'])(
+  it.each(['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts'])(
     '%s imports no React and nothing from src/ except bayesian',
     (name) => {
       for (const spec of importSpecifiers(named(name)?.text ?? '')) {
@@ -49,7 +49,9 @@ describe('netlify function static policy checks', () => {
   })
 
   it.each(sources.map((s) => s.name))('%s has no console, file writes, or localStorage', (name) => {
-    const code = codeOnly(named(name)?.text ?? '')
+    let code = codeOnly(named(name)?.text ?? '')
+    // The handler's single log site, fed only by formatUpstreamFailure (upstream-log.ts).
+    if (name === 'places.ts') code = code.replace('log: (line) => console.warn(line)', '')
     expect(code).not.toMatch(/\bconsole\s*\./)
     expect(code).not.toMatch(/\b(writeFile|writeFileSync|appendFile|appendFileSync|createWriteStream)\b/)
     expect(code).not.toMatch(/\blocalStorage\b/)

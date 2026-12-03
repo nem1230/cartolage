@@ -12,5 +12,9 @@ export const REVIEW_DATE_FIELDS = [
   'travel_date',
 ] as const
 
+// Largest radius Terra's Nearby search accepts, in miles. Above this it answers HTTP 400 with
+// "`radius` cannot be greater than 5.0 MI" (live response, verified Dec 3, 2026).
+export const TERRA_MAX_RADIUS_MI = 5
+
 // Overall deadline for one places request, in milliseconds.
 export const OVERALL_DEADLINE_MS = 7000

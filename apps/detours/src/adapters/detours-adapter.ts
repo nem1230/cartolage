@@ -2,6 +2,7 @@ import { AdapterValidationError, distanceBetween, validateFeatureCollection } fr
 import type { AreaQuery, DataAdapter, ScoringModel } from '@cartolage/skeleton';
 import { bayesianRating, categoryPriorMean, recencyValue } from '../scoring-model';
 import { BAYESIAN_CONFIDENCE } from '../bayesian';
+import { coverageFromHeaders, getLiveCoverage, liveDataLabel, setLiveCoverage } from '../live-coverage';
 import { CATEGORY_CODE, PHOENIX_CENTER } from './place-item';
 import type { PlaceItem, PlaceProperties } from './place-item';
 
@@ -116,6 +117,8 @@ export function createDetoursAdapter(_model: ScoringModel<PlaceItem>): DataAdapt
     label: 'Phoenix places',
     attribution: DETOURS_ATTRIBUTION,
     timeoutMs: 8000,
+    // Read after each live load: adds the capped-radius note to "Live data".
+    dataLabel: () => liveDataLabel(getLiveCoverage()),
     async fetch(area, opts) {
       const radiusArea = toRadiusArea(area);
       lastRequestedArea = radiusArea; // recorded before any await
@@ -123,12 +126,15 @@ export function createDetoursAdapter(_model: ScoringModel<PlaceItem>): DataAdapt
       const radiusMi = radiusInMiles(radiusArea);
       const res = await fetch(`/api/places?lat=${lat}&lng=${lng}&radiusMi=${radiusMi}`, opts);
       if (!res.ok) throw new PlacesRequestError(res.status);
-      return enrichAndFilter(await res.json(), radiusArea);
+      const data = enrichAndFilter(await res.json(), radiusArea);
+      if (opts?.signal?.aborted !== true) setLiveCoverage(coverageFromHeaders(res.headers, radiusArea.center));
+      return data;
     },
     fallback: {
       id: 'places-demo',
       dataMode: 'demo',
       async load(opts) {
+        setLiveCoverage(null); // demo data: no live coverage circle or note
         const res = await fetch('/data/places.geojson', opts);
         if (!res.ok) {
           throw new Error(`Detours adapter: request for /data/places.geojson failed (HTTP ${res.status})`);
