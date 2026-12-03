@@ -6,8 +6,9 @@ import type { PlaceItem } from '../adapters/place-item';
 import { getAddTarget, getPublishedItinerary, requestAdd, subscribeAddTarget, subscribeItinerary } from '../itinerary-store';
 
 /**
- * Row action for the ranked list (`config.rowActions`): "Add to Day N" for a place that is not in
- * the itinerary yet, and the text "In itinerary" once it is. Both follow the itinerary and the
+ * Row action for the ranked list (`config.rowActions`): the "Add to Day N" button for a place that is
+ * not in the itinerary yet, and an `aria-disabled` "In itinerary" button once it is. It is the same
+ * place in the row, so keyboard focus survives the add. Both follow the itinerary and the
  * add-target day published by `ItineraryPanel`.
  */
 export function PlaceRowAction({ item }: RowActionProps<PlaceItem>): ReactElement {
@@ -23,9 +24,18 @@ export function PlaceRowAction({ item }: RowActionProps<PlaceItem>): ReactElemen
   );
 
   if (inItinerary) {
+    // Still a button, so focus stays where the user pressed "Add". It is aria-disabled rather than
+    // disabled because a disabled button cannot keep focus.
     return (
       <span className="detours-row-action">
-        <span className="detours-in-itinerary">In itinerary</span>
+        <button
+          type="button"
+          className="detours-in-itinerary"
+          aria-disabled="true"
+          aria-label={`In itinerary: ${placeLabel(item)}`}
+        >
+          In itinerary
+        </button>
       </span>
     );
   }

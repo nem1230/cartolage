@@ -150,7 +150,7 @@ function run(scenario: Scenario): string[][] {
 }
 
 function checkStack(ids: readonly string[], scenario: Scenario, hasLabel: boolean): void {
-  const { base, defs, outlineFirst, overlayCount, hover } = scenario;
+  const { base, defs, outlineFirst, overlayCount } = scenario;
   const baseIds = base.map((l) => l.id);
   const at = (id: string): number => ids.indexOf(id);
   const overlayIds = overlayIdsFor(overlayCount);
@@ -169,7 +169,8 @@ function checkStack(ids: readonly string[], scenario: Scenario, hasLabel: boolea
   // Once: no id repeats, nothing is missing, nothing extra is in the stack.
   expect(new Set(ids).size).toBe(ids.length);
   expect(selection).toEqual(SELECTION_IDS);
-  expect(hoverIds).toHaveLength(hover ? 2 : 0);
+  // The hover layers are created with the selection layers, whether or not anything is hovered.
+  expect(hoverIds).toHaveLength(2);
   for (const id of managed) expect(ids).toContain(id);
   expect(ids).toHaveLength(baseIds.length + managed.length);
   // Basemap layers keep their relative order.

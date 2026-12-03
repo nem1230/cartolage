@@ -17,7 +17,7 @@ import type { ScoredItem } from '../scoring/index';
 import type { AreaQuery } from '../area/index';
 import { findFeatureByItemId, moveCameraForListSelection } from './camera-on-select';
 import { useLayoutMode } from './layout-mode';
-import { controlsArea, loadStatusKind, visibleResults } from './load-state';
+import { controlsArea, dataLabelFor, loadStatusKind, visibleResults } from './load-state';
 import { LegendCard } from './LegendCard';
 import { layerChipModels, legendOrnamentFor, legendSourceData } from './legend-card-model';
 import { LoadStatus } from './LoadStatus';
@@ -352,6 +352,7 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
     return layerRegistry.legend(legendActiveId, legendSourceData(results, def.source));
   }, [config.layers, legendActiveId, layerRegistry, results]);
   const dataMode = deriveDataMode(results);
+  const dataLabel = dataLabelFor(results, dataMode);
   const statusKind = loadStatusKind(load, lastReady.current, items.length === 0);
 
   const status = (
@@ -398,6 +399,7 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
         config={config}
         items={ranking}
         dataMode={dataMode}
+        {...(dataLabel === undefined ? {} : { dataLabel })}
         area={controlsArea(load, area, lastLoadedArea.current)}
         setArea={setArea}
         status={status}

@@ -30,7 +30,8 @@ describe('Detours policy scans', () => {
 
   it('netlify.toml has the /api/* redirect and the functions directory', () => {
     const toml = readFileSync(join(APP, 'netlify.toml'), 'utf8')
-    expect(toml).toMatch(/functions\s*=\s*"netlify\/functions"/)
+    // Paths are relative to the repo root (Netlify base directory), not apps/detours.
+    expect(toml).toMatch(/functions\s*=\s*"apps\/detours\/netlify\/functions"/)
     expect(toml).toMatch(/from\s*=\s*"\/api\/\*"/)
     expect(toml).toMatch(/to\s*=\s*"\/\.netlify\/functions\/:splat"/)
   })

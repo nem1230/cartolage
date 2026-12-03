@@ -226,7 +226,7 @@ describe('adding a place through the row-action channel (Req 19.8)', () => {
     expect(stopIds()).toEqual([['a', 'b'], [], []]);
   });
 
-  it('does not add a place twice, and the action then shows "In itinerary" without a button', () => {
+  it('does not add a place twice, and the action then shows an aria-disabled "In itinerary" button', () => {
     mounted = mount();
     mounted.render();
     const a = PLACES[0] as PlaceItem;
@@ -234,7 +234,8 @@ describe('adding a place through the row-action channel (Req 19.8)', () => {
     mounted.render();
     const html = renderToStaticMarkup(createElement(PlaceRowAction, { item: a, selected: false }));
     expect(html).toContain('In itinerary');
-    expect(html).not.toContain('<button');
+    expect(html).toContain('aria-disabled="true"');
+    expect(html).not.toContain('Add to Day');
     requestAdd(a);
     const tree = mounted.render();
     expect(stopIds().flat()).toEqual(['a']);

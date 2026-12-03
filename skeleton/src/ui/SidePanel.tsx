@@ -26,6 +26,8 @@ export interface SidePanelProps<F> {
   /** Ranked items, best first. */
   items: ScoredItem<F>[];
   dataMode: DataMode;
+  /** Banner text from the adapters (`dataLabel`), replacing the default for `dataMode`. */
+  dataLabel?: string;
   /** Area shown to the optional `config.controls` component. */
   area: AreaQuery;
   setArea: (next: AreaQuery) => void;
@@ -47,6 +49,7 @@ export function SidePanel<F>({
   config,
   items,
   dataMode,
+  dataLabel,
   area,
   setArea,
   status,
@@ -82,7 +85,11 @@ export function SidePanel<F>({
         </div>
         <ThemeToggle theme={theme} onChange={setTheme} />
       </div>
-      <DataModeBanner dataMode={dataMode} demoBannerText={config.demoBannerText} />
+      <DataModeBanner
+        dataMode={dataMode}
+        demoBannerText={config.demoBannerText}
+        {...(dataLabel === undefined ? {} : { label: dataLabel })}
+      />
     </header>
   );
 

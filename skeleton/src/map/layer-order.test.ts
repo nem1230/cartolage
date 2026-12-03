@@ -212,6 +212,8 @@ describe('layer tiers: fills only (Sunblock-like)', () => {
     expect(map.layerIds()).toEqual([
       'bg',
       'fill',
+      'cl-hover-line:src',
+      'cl-hover-circle:src',
       'cl-selected-halo:src',
       'cl-selected-line:src',
       'cl-selected-circle:src',
@@ -227,11 +229,14 @@ describe('layer tiers: fills only (Sunblock-like)', () => {
     expect(other.map.layerIds()).toEqual(map.layerIds());
   });
 
-  it('places hover directly below the selection layers, still below the first label', () => {
+  it('places hover directly below the selection layers, still below the first label, from the first mount', () => {
     const { map, deps, selectionOutline } = setup(fillDef, polygonData);
     mountAllLayers(asMap(map), deps);
+    const atMount = map.layerIds();
     selectionOutline.hover(asMap(map), '1');
     raiseSelectionLayers(asMap(map));
+    // Hovering adds no layer: the stack is what the mount made.
+    expect(map.layerIds()).toEqual(atMount);
     expect(map.layerIds()).toEqual([
       'bg',
       'fill',
@@ -251,7 +256,13 @@ describe('layer tiers: fills only (Sunblock-like)', () => {
     mountAllLayers(asMap(map), deps);
     const before = map.layerIds();
     mounter.mount(asMap(map), routeSpec);
-    expect(map.layerIds().slice(-3)).toEqual(['cl-selected-halo:src', 'cl-selected-line:src', 'cl-selected-circle:src']);
+    expect(map.layerIds().slice(-5)).toEqual([
+      'cl-hover-line:src',
+      'cl-hover-circle:src',
+      'cl-selected-halo:src',
+      'cl-selected-line:src',
+      'cl-selected-circle:src',
+    ]);
     mounter.clear(asMap(map));
     expect(map.layerIds()).toEqual(before);
   });

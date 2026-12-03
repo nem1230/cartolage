@@ -14,7 +14,7 @@ import {
   NEARBY_CATEGORY_ATTRACTIONS,
   NEARBY_CATEGORY_RESTAURANTS,
 } from './tripadvisor-constants'
-import { categoryPriorMean } from '../../src/bayesian'
+import { categoryPriorMean } from '../../../src/bayesian'
 
 // All data below is invented. fetchImpl is a mock; nothing touches the network.
 

@@ -273,10 +273,12 @@ code {
   display: block;
   margin: 0.5rem 0;
 }
-.detours-in-itinerary {
-  white-space: nowrap;
+.detours-row-action button.detours-in-itinerary {
+  border-color: transparent;
+  background: transparent;
   color: var(--cl-color-textMuted);
   font-size: var(--cl-font-size-sm);
+  cursor: default;
 }
 
 .detours-attribution a,

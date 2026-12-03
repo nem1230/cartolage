@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validateFeatureCollection } from '@cartolage/skeleton';
 import { sunblockScoringModel } from '../scoring-model';
-import { createSunblockAdapter } from './sunblock-adapter';
+import {
+  SUNBLOCK_DATA_LABEL,
+  buildDateFromManifest,
+  createSunblockAdapter,
+  sunblockDataLabel,
+} from './sunblock-adapter';
 import { toTractItem, tractLabel } from './tract-item';
 import type { TractItem, TractProperties } from './tract-item';
 
@@ -160,6 +165,85 @@ describe('createSunblockAdapter', () => {
       },
     }));
     await expect(createSunblockAdapter(sunblockScoringModel).fixture!()).rejects.toThrow(/parse/);
+  });
+});
+
+/** Invented manifest in the shape the build script writes. */
+const MANIFEST = {
+  sources: {
+    layer1: { url: 'https://example.invalid/1', retrievedAt: '2026-12-01T18:15:08.723Z' },
+    layer2: { url: 'https://example.invalid/2', retrievedAt: '2026-12-01T18:15:08.723Z' },
+    pvwatts: { url: 'https://example.invalid/pv', retrievedAt: '2026-12-02T00:30:00.000Z' },
+  },
+};
+
+/** Answers the tracts file and the manifest by URL. A null manifest answers 404. */
+function stubFiles(tracts: unknown, manifest: unknown | null): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/data/manifest.json') {
+        return manifest === null
+          ? { ok: false, status: 404, json: async () => ({}) }
+          : { ok: true, status: 200, json: async () => manifest };
+      }
+      return { ok: true, status: 200, json: async () => tracts };
+    }),
+  );
+}
+
+describe('buildDateFromManifest', () => {
+  it('takes the latest retrievedAt among the sources, as a UTC calendar day', () => {
+    expect(buildDateFromManifest(MANIFEST)).toBe('2026-12-02');
+    expect(buildDateFromManifest({ sources: { a: { retrievedAt: '2026-12-01T23:59:59.000Z' } } })).toBe('2026-12-01');
+  });
+  it('is undefined without usable dates', () => {
+    expect(buildDateFromManifest(null)).toBeUndefined();
+    expect(buildDateFromManifest({})).toBeUndefined();
+    expect(buildDateFromManifest({ sources: {} })).toBeUndefined();
+    expect(buildDateFromManifest({ sources: { a: { retrievedAt: 'not a date' }, b: { retrievedAt: 5 }, c: null } })).toBeUndefined();
+    expect(buildDateFromManifest(sampleCollection())).toBeUndefined();
+  });
+});
+
+describe('sunblockDataLabel', () => {
+  it('says real data, a City of Phoenix snapshot, and when it was built', () => {
+    expect(sunblockDataLabel('2026-12-01')).toBe('Real data · City of Phoenix snapshot, built 2026-12-01');
+    expect(sunblockDataLabel(undefined)).toBe(SUNBLOCK_DATA_LABEL);
+  });
+});
+
+describe('createSunblockAdapter data label', () => {
+  it('declares live mode and a label that names the snapshot and its build date after a load', async () => {
+    stubFiles(sampleCollection(), MANIFEST);
+    const adapter = createSunblockAdapter(sunblockScoringModel);
+    expect(adapter.dataMode).toBe('live');
+    expect(typeof adapter.dataLabel).toBe('function');
+    // Before any load there is no date to show.
+    expect((adapter.dataLabel as () => string | undefined)()).toBe(SUNBLOCK_DATA_LABEL);
+    await adapter.fixture!();
+    expect((adapter.dataLabel as () => string | undefined)()).toBe(
+      'Real data · City of Phoenix snapshot, built 2026-12-02',
+    );
+  });
+  it('keeps the label without a date when the manifest is missing, and still loads the tracts', async () => {
+    stubFiles(sampleCollection(), null);
+    const adapter = createSunblockAdapter(sunblockScoringModel);
+    const fc = await adapter.fixture!();
+    expect(fc.features).toHaveLength(5);
+    expect((adapter.dataLabel as () => string | undefined)()).toBe(SUNBLOCK_DATA_LABEL);
+  });
+  it('keeps the label without a date when the manifest request throws', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/data/manifest.json') throw new Error('network down');
+        return { ok: true, status: 200, json: async () => sampleCollection() };
+      }),
+    );
+    const adapter = createSunblockAdapter(sunblockScoringModel);
+    await adapter.fixture!();
+    expect((adapter.dataLabel as () => string | undefined)()).toBe(SUNBLOCK_DATA_LABEL);
   });
 });
 

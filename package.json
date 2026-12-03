@@ -6,11 +6,14 @@
     "dev:sunblock": "pnpm --filter sunblock dev",
     "dev:detours": "pnpm --filter detours dev",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "typecheck": "pnpm -r exec tsc --noEmit"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@turf/boolean-point-in-polygon": "^7.4.0",
     "@turf/point-on-feature": "^7.4.0",
+    "@types/node": "^24.19.2",
     "fast-check": "^4.10.2",
     "prettier": "^3.9.10",
     "typescript": "~6.0.3",

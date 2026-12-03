@@ -18,6 +18,16 @@ export function visibleResults<R>(
   return lastReady ?? [];
 }
 
+/**
+ * Banner text declared by the adapters: the `dataLabel` of the first result whose mode is `mode`
+ * (the mode the shell shows). `undefined` when none declares one, so the banner keeps its default.
+ */
+export function dataLabelFor(
+  results: readonly { dataMode: 'live' | 'demo'; dataLabel?: string }[],
+  mode: 'live' | 'demo',
+): string | undefined {
+  return results.find((r) => r.dataMode === mode && r.dataLabel !== undefined)?.dataLabel;
+}
 /** Which status the ranked list area shows. */
 export type LoadStatusKind = 'initial-loading' | 'reloading' | 'error' | 'empty' | 'ready';
 

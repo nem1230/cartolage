@@ -86,6 +86,10 @@ describe('SidePanel structure', () => {
     expect(source).toContain('<ThemeToggle');
     expect(source).toContain('<DataModeBanner');
   });
+  it('hands the adapters\' data label to the banner, and AppShell derives it from the results', () => {
+    expect(source).toContain('label: dataLabel');
+    expect(read('AppShell.tsx')).toContain('dataLabelFor(results, dataMode)');
+  });
 });
 
 describe('AppShell structure', () => {

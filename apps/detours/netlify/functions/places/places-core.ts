@@ -1,7 +1,7 @@
 // Pure core of the places function: parsing, filtering, selection, and the two phases,
 // all over an injected fetchImpl. The only import from src/ is the shared Bayesian formula.
 import distance from '@turf/distance'
-import { bayesianRating, categoryPriorMean } from '../../src/bayesian'
+import { bayesianRating, categoryPriorMean } from '../../../src/bayesian'
 import {
   createCallBudget,
   runBudgeted,

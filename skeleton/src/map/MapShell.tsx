@@ -13,6 +13,7 @@ import {
   overridesFor,
   styleUrlFor,
 } from './basemap-style';
+import { installE2EHook } from './e2e-hook';
 import { attachMapInteraction } from './interaction';
 import { attachMapOrnaments } from './raster';
 import type { OrnamentSets } from '../ui/ornament/types';
@@ -106,9 +107,12 @@ export function MapShell(props: MapShellProps) {
 
     map.on('error', onError);
     map.on('style.load', onStyleLoad);
+    // Test-only handle for end-to-end tests. Vite folds the condition to `false` in a normal build.
+    const detachE2E = import.meta.env.VITE_E2E === '1' ? installE2EHook(map) : undefined;
     latest.current.props.onReady?.(map);
 
     return () => {
+      detachE2E?.();
       detachInteraction();
       detachOverrides();
       detachOrnaments();
