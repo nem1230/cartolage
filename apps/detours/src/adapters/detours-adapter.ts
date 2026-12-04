@@ -12,19 +12,19 @@ const ADAPTER_ID = 'detours-places';
 const KM_PER_MI = 1.609344;
 
 /**
- * Largest radius with live Tripadvisor data, in miles. Terra's Nearby search rejects anything
- * larger (see TERRA_MAX_RADIUS_MI in netlify/functions/places/tripadvisor-constants.ts), so a
- * larger radius goes straight to demo data without calling the Places_Function.
+ * Largest radius with live Tripadvisor data, in miles. The Places_Function covers at most this
+ * circle (LIVE_MAX_RADIUS_MI in netlify/functions/places/tripadvisor-constants.ts, set by Terra's
+ * 50 km² box limit and its 1-per-second search limit), so a larger radius goes straight to demo
+ * data without calling it.
  */
-export const LIVE_RADIUS_MAX_MI = 5;
+export const LIVE_RADIUS_MAX_MI = 3;
 /** How long the registry waits for the Places_Function before falling back to demo data. */
 export const LIVE_TIMEOUT_MS = 11_000;
-/** Tolerance for a km radius converted to miles (5 mi = 8.04672 km). */
+/** Tolerance for a km radius converted to miles (3 mi = 4.828032 km). */
 const RADIUS_EPSILON_MI = 1e-6;
 
 /** Banner text when demo data is shown because the radius is over LIVE_RADIUS_MAX_MI. */
-export const RADIUS_TOO_LARGE_BANNER =
-  'Tripadvisor data is only available with radius of 5 miles or fewer. A value over 5 miles utilizes demo data';
+export const RADIUS_TOO_LARGE_BANNER = `Tripadvisor data is only available with radius of ${LIVE_RADIUS_MAX_MI} miles or fewer. A value over ${LIVE_RADIUS_MAX_MI} miles utilizes demo data`;
 
 type RadiusArea = Extract<AreaQuery, { kind: 'radius' }>;
 

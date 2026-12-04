@@ -172,10 +172,10 @@ describe('RP-D5: call budget and concurrency cap', () => {
         expect(calls).toBe(result?.upstreamCalls)
         if (s.maxCalls !== null) expect(calls).toBeLessThanOrEqual(s.maxCalls)
         for (const t of startTimes) expect(t).toBeLessThan(deadline.atMs)
-        // Planned: 12 Nearby box calls + at most 8 reviews calls.
+        // Planned: 4 Nearby box calls + at most 8 reviews calls.
         if (s.failure === null && s.maxCalls === null && finishedAt < deadline.atMs) {
-          expect(calls).toBeLessThanOrEqual(20)
-          expect(calls).toBeGreaterThanOrEqual(12)
+          expect(calls).toBeLessThanOrEqual(12)
+          expect(calls).toBeGreaterThanOrEqual(4)
         }
       }),
       { numRuns: 200 },

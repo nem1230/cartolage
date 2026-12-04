@@ -4,9 +4,9 @@ import { waitForRenderedFeatures } from '../support/map';
 import { PLACES_SOURCE } from './places';
 
 export const DEMO_BANNER = 'Demo data: live Tripadvisor ratings unavailable.';
-/** Banner over the 5 mi live limit, where demo data is used without calling the function. */
+/** Banner over the 3 mi live limit, where demo data is used without calling the function. */
 export const RADIUS_BANNER =
-  'Tripadvisor data is only available with radius of 5 miles or fewer. A value over 5 miles utilizes demo data';
+  'Tripadvisor data is only available with radius of 3 miles or fewer. A value over 3 miles utilizes demo data';
 
 /**
  * Makes the places Netlify Function fail, as it does without a key or over the daily limit. The

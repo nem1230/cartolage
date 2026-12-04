@@ -26,7 +26,7 @@ apps/
   detours/
     src/config.ts          defineApp() for Detours
     src/adapters/ src/panels/ src/scheduler/
-    netlify/functions/     places.ts (Tripadvisor proxy, server-side only)
+    netlify/functions/places/  places.ts (Tripadvisor proxy, server-side only) + its helper modules and tests
     netlify.toml
     public/data/           places.geojson (OSM demo fallback, built by pipeline)
 data/

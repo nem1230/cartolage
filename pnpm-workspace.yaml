@@ -1,3 +1,5 @@
 packages:
   - "skeleton"
   - "apps/*"
+allowBuilds:
+  ffmpeg-static: true

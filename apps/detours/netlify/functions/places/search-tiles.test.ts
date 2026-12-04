@@ -20,8 +20,9 @@ describe('coveringTiles', () => {
     expect((south + north) / 2).toBeCloseTo(PHOENIX.lat, 9)
   })
 
-  it('gives about 44 km² per box for 5 mi', () => {
+  it('gives about 44 km² per box for 5 mi in 2 x 3, and about 47.5 km² for 3 mi in 2 x 1', () => {
     for (const b of coveringTiles(PHOENIX, 8.04672, 2, 3)) expect(boxAreaKm2(b)).toBeCloseTo(44, 0)
+    for (const b of coveringTiles(PHOENIX, 4.828032, 2, 1)) expect(Math.abs(boxAreaKm2(b) - 47.5)).toBeLessThan(0.5)
   })
 
   it('stays finite and in range near a pole or the antimeridian (out of scope, must not crash)', () => {

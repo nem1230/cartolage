@@ -5,14 +5,121 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
 
 **Tag vocabulary:** #spec #spec-rev #vibe #pbt #hooks #steering #agents #mcp #powers #ide #cli #web #bugfix #experiment #design #a11y #data #deploy #win #fail
 
-**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · 1927 after the deployment fixes · **2057 after the live Terra fixes (1,943 left)**.
+**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · 1927 after the deployment fixes · 2057 after the live Terra fixes · 2133 after the rate-limit follow-up · **2232 after the demo video setup (1,768 left)**.
+
+---
+
+## 2026-12-03 (Thu), night: Submission video: scripted Playwright recordings
+
+**Surface:** IDE    **Model:** Opus 5.5
+**Credits:** 2133 → **2232** = **99 used**    **Commits:** not yet committed
+
+**Summary:** Kiro built a Playwright setup that records the submission video as ten separate scenes. Each scene uses slow, visible clicks with pauses, and a fake cursor so viewers can follow along. The scenes are not tests. `pnpm demo:record` records them and `video/convert.sh` turns them into MP4s for iMovie. Kiro checked everything against local preview builds on demo data only. Nothing was recorded against the deployed sites and nothing called Tripadvisor.
+
+### What happened
+1. **Separate config.** `playwright.demo.config.ts` runs Chromium headless, 1 worker, no retries, 1280×720, with `recordVideo` at the same size. `playwright.config.ts` and the e2e suite are unchanged. The e2e projects only look in `e2e/sunblock` and `e2e/detours`, so they already skip `video/`. Vitest now excludes `video/**`. The root script is `demo:record`.
+2. **App URLs.** `DEMO_SUNBLOCK_URL` and `DEMO_DETOURS_URL` pick the sites to record. When a variable is unset, the config builds that app normally (no E2E map hook) and serves it with `vite preview` on port 4183 or 4184. Against the local Detours preview, `/api/places` is made to fail with a 503, as in the e2e suite, so the app falls back to demo data.
+3. **Helpers (`video/demo/helpers.ts`).**
+   - **Cursor:** Playwright videos show no pointer, so an injected one (dark arrow, white outline) glides to each target in 600 ms and shows a ripple on click.
+   - **Clicks and pauses:** `showClick` moves the cursor, waits 400 ms, clicks, then pauses. `beat(ms)` is a plain pause.
+   - **Scene start and end:** a black overlay fades out once the app has loaded, and every scene ends with a 1.5 s hold.
+   - **Scrolling, dragging, zooming:** slow scrolls, clock-based drags, wheel zoom, and slider drags.
+   - **Videos:** a fixture saves each test's video as `video/raw/<scene>.webm`.
+4. **Map clicks without the E2E hook.** Production builds have no map hook. A scene therefore selects a feature from the ranked list first, so the camera moves to it, waits for the map to settle, and then clicks it. The camera doesn't put the feature at the center of the canvas. It centers it in the map area the side cards don't cover. `mapFocusPoint` copies the skeleton's camera padding (432 px left, 32 px bottom) to click exactly there.
+5. **Ten scenes**, one per file, each its own test:
+   - **01–02, cards:** HTML title cards in `video/cards/`: "Cartolage / One map skeleton. Two apps.", then Area → Fetch → Score → Show → Act revealed one step at a time.
+   - **03, Sunblock overview:** legend, tract tooltips, then a slow pan and zoom out to the whole city.
+   - **04, Sunblock select:** top tract from the list, then on the map; recommendation, score receipt, city comparison, and the "Why ranked" table.
+   - **05, Sunblock weights:** "Solar opportunity" dragged from 1 to 0 in three steps while the map recolors and the ranking reorders; two tracts added to Phases 1 and 2; Export CSV hovered but not clicked.
+   - **06, Detours overview:** data banner, radius circle, and row hovers that light up pins.
+   - **07, Detours select and add:** top place from the list, a zoom-in to separate the downtown pins, a click on the pin, its details, then "Add to Day 1" on two places.
+   - **08, Detours Auto-plan:** 3 days, then Auto-plan; pins and routes appear and the cursor walks through each day's stops.
+   - **09, Detours reorder:** keyboard reorder (Space, ArrowDown, Space) with its announcement; radius dragged from 3 to 5 mi, then a zoom out to show the whole circle and the over-3-mi banner.
+   - **10, end card:** `github.com/<owner>/cartolage`, read from the `origin` remote, both app URLs from the variables, and the license name from `LICENSE`.
+6. **Conversion.** `video/convert.sh` converts every `video/raw/*.webm` to `video/mp4/` (H.264, `-preset veryfast`, `-crf 18`, yuv420p, 30 fps).
+   - **Binary:** it uses the `ffmpeg-static` binary from `require('ffmpeg-static')` and falls back to `ffmpeg` on PATH. It explains what to do when neither exists.
+   - **Download:** pnpm had skipped the package's binary download (`allowBuilds: ffmpeg-static: false`). After I approved, Kiro set it to `true` and ran `pnpm rebuild ffmpeg-static`.
+   - **Output:** all ten local MP4s convert at 1280×720 and 30 fps.
+   - **Ignored:** `video/raw/` and `video/mp4/` are in `.gitignore`.
+
+Final state: all 10 scenes record locally. `pnpm typecheck` clean, `pnpm test` 184 files / 1,596 tests, `pnpm test:e2e` 15/15. The demo files type-check with `pnpm exec tsc -p video/demo/tsconfig.json`.
+
+### Decisions
+- **Scripted scenes instead of screen capture.** Re-recording after a UI change is one command, and every take has the same timing.
+- **One video per scene.** Each scene can be trimmed, reordered, or re-recorded alone (`pnpm demo:record 07-`).
+- **A normal production build locally**, not the `dist-e2e` build. The local recording then behaves like the deployed site, with no test-only hook.
+- **Scene length about 25 s.** Timing varies by a few seconds between runs because of WebGL rendering in headless Chromium, so the scenes were trimmed to stay under 30 s on slower runs.
+
+### Limitations
+- **Not recorded against production yet.** The MP4s in `video/mp4/` come from local demo-data runs.
+- **Live cost:** a production run makes 4 live plan requests (scenes 06–09, about 44 billed places each). Every re-run is billed again.
+- **Black lead-in:** each video starts on black while the page loads, so it needs trimming in iMovie. With the lead-in, MP4 lengths are 22.6–30.6 s.
+- **Tract click target:** the Sunblock map click lands on the center of the tract's bounding box. A strongly concave tract could miss, but the top tract works with the current data.
+- **Live pins:** in live mode the top Detours place is different. If another pin is drawn on top of it after the zoom-in, the map click could select that pin instead.
+- **Type checking:** `pnpm typecheck` doesn't cover root-level files (`pnpm -r` skips the root), so the demo files, like `e2e/`, are checked only by hand.
+
+### Kiro behavior notes
+- Kiro checked the layout and scene timing with temporary screenshots and timestamps, then removed the probe scene and the debug code.
+- ffmpeg wasn't installed, so Kiro tested the conversion loop with a stand-in `ffmpeg`. It kept the `allowBuilds` setting as it was until I agreed to change it.
+- Kiro never pointed the recordings at the deployed sites and never called Tripadvisor. The production commands were left for me to run.
+
+### Write-up tags
+#vibe #ide #experiment #win
+
+---
+
+## 2026-12-03 (Thu), late evening: Follow-up: loading banner, Terra's search rate limit, 3 mi live plan
+
+**Surface:** IDE    **Model:** Opus 5.5
+**Credits:** 2057 → **2133** = **76 used**    **Commits:** `8d39b5b` (loading banner, timeout); the 3 mi plan and doc fixes not yet committed
+
+**Summary:** Two more problems showed up on the deployed site. The page said "Demo data" while live data was still loading, and the 12-call box grid from the previous entry got `429 Upstream rate limit reached`. Kiro traced the 429 to Terra's separate limit on search calls and changed the plan to 4 Nearby calls over a 3 mi circle.
+
+### What happened
+1. **Demo banner on every load.** Before any data arrived, the skeleton counted "no results yet" as demo mode, so the demo text showed on every page load. The 20-call plan took long enough that the text stayed up for seconds. The banner now reads "Loading data…" (neutral styling) until the first load finishes. This is a generic skeleton change to the banner, side panel, shell and CSS.
+2. **Adapter timeout.** The Detours adapter gave up after 8 s, but a cold start plus the function's 7 s deadline could pass that. It now waits 11 s (`LIVE_TIMEOUT_MS`).
+3. **429 from Terra.** A single Nearby call still went through, so the daily cap wasn't the cause. Terra's [rate limits page](https://docs.terra.tripadvisor.com/docs/rate-limits.md) gives search and nearby endpoints their own account-wide limit on every package: **1 request per second, burst of 5**. The 12 calls went out in about 3 s, and the function then dropped the whole plan.
+4. **New plan (option A of three).** Covering 5 mi needs at least 10 Nearby calls (50 km² box limit), which takes longer than the 7 s deadline at 1 per second and blocks other visitors. The plan now covers 3 mi with a **2 × 1 grid** (about 47.5 km² per box), `size=9`:
+   - 4 Nearby calls (inside the burst of 5) + 8 reviews = 12 calls.
+   - 18 places per category, about 44 billed places per plan.
+5. **429 keeps partial results.** A 429 after some Nearby results now returns them as `200` with `X-Partial: true` and still runs reviews. Reviews aren't in the search limit. A 429 before any result still returns 429.
+6. **App.** The slider is now 3–10 mi and opens at 3, at zoom 12; at zoom 10 the 3 mi circle was about 76 px wide. Above 3 mi the app uses demo data with "Tripadvisor data is only available with radius of 3 miles or fewer…". The function now accepts a radius of 1–60 mi; it used to reject anything under 5.
+7. **Docs.** Corrected outdated facts across the Markdown files:
+   - **Detours requirements and design:** slider range, initial area, file paths, review date fields, timeout, 429 rules, call counts.
+   - **ADR-010:** original plan marked as superseded, open checks resolved, rate limit added.
+   - **`data/SOURCES.md`:** Terra row.
+   - **Steering:** `sprint-scope.md`, `tech.md`, `product.md`, `structure.md`.
+
+Final state: `pnpm typecheck` clean, `pnpm test` 184 files / 1,596 tests, `pnpm test:e2e` 15/15 (twice). One earlier e2e run failed once on the keyboard reorder test, which uses demo data; it passed 4/4 alone and in two full runs.
+
+### Decisions
+- **3 mi live coverage instead of 5 mi.** It was the only option that loads reliably for more than one visitor. The rejected options:
+  - **B:** keep 5 mi but cover only the central 3 mi live.
+  - **C:** 12 calls paced at 1 per second with a ~9.5 s deadline, about 9 s loads, and 429s for a second visitor.
+- **Never more than 4 Nearby calls per request.** This is written into steering so a future run doesn't reintroduce a larger grid.
+- **The server keeps a cap.** `LIVE_MAX_RADIUS_MI = 3` caps the grid even if a client asks for more. `TERRA_MAX_RADIUS_MI = 5` stays as a documented fact.
+
+### Limitations
+- **Shared limit:** the search limit is per account, so two plans started within about 4 s of each other can still get a partial result.
+- **Smaller live area:** live results cover 3 mi, and 4–10 mi is always demo data. At zoom 12 part of a 10 mi circle is off-screen until you zoom out.
+- **Pick quality:** each box returns its top 9 by raw rating, which favors 5.0-rated places with few reviews.
+- **Not checked live:** the 3 mi plan has not been run against Terra or the deployed site yet.
+
+### Kiro behavior notes
+- Kiro checked Terra's docs and made one isolated call to tell the per-second limit from the daily cap before proposing a fix. It then stopped with three options and numbers instead of picking one.
+- Kiro left history alone. Older log entries, the Detours `tasks.md`, ADR-009, and the kickoff docs still describe the plans of their time.
+
+### Write-up tags
+#deploy #data #bugfix #steering #win
 
 ---
 
 ## 2026-12-03 (Thu), evening: Live Terra fixes: response shapes, radius limit, and a box grid
 
 **Surface:** IDE    **Model:** Opus 5.5
-**Credits:** 1927 → **2057** = **130 used**    **Commits:** `ad81ef4`, `25f32a0` (parsers, banner); box grid and steering not yet committed
+**Credits:** 1927 → **2057** = **130 used**    **Commits:** `ad81ef4`, `25f32a0`, `110b7dc`
+
+> **Superseded in part by the next entry:** the 12-call 5 mi grid below hit Terra's search rate limit on the deployed site and was replaced the same evening by a 4-call, 3 mi plan.
 
 **Summary:** Detours' first real live data exposed four mismatches between Terra and our spec. Mocked tests passed through all four. Each was found by testing against the real API, and Kiro fixed the code, tests, spec, ADR-010 and steering.
 

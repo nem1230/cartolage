@@ -6,8 +6,8 @@ import {
   REVIEW_DATE_FIELDS,
   SEARCH_GRID_COLS,
   SEARCH_GRID_ROWS,
+  LIVE_MAX_RADIUS_MI,
   SHARED_COORDINATE_MIN_PLACES,
-  TERRA_MAX_RADIUS_MI,
 } from './tripadvisor-constants'
 
 export const TERRA_BASE_URL = 'https://terra.tripadvisor.com/api'
@@ -33,9 +33,9 @@ export type UpstreamOutcome =
   /** `fieldErrors` is Terra's validation message, read only from a 400 body. */
   | { kind: 'http-error'; status: number; fieldErrors?: string }
 
-/** Radius sent to the Nearby search, in miles: the requested one, capped at Terra's limit. */
+/** Radius the Nearby box grid covers, in miles: the requested one, capped at LIVE_MAX_RADIUS_MI. */
 export function liveRadiusMi(radiusMi: number): number {
-  return Math.min(radiusMi, TERRA_MAX_RADIUS_MI)
+  return Math.min(radiusMi, LIVE_MAX_RADIUS_MI)
 }
 
 export function buildUpstreamHeaders(env: {

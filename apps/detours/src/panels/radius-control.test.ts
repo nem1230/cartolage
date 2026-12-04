@@ -14,10 +14,10 @@ function render(area: AreaQuery): string {
 describe('RadiusControl', () => {
   const radiusArea: AreaQuery = { kind: 'radius', center: PHOENIX_CENTER, radius: 8, unit: 'mi' };
 
-  it('renders a range input with min 5, max 10, step 1', () => {
+  it('renders a range input with min 3, max 10, step 1', () => {
     const html = render(radiusArea);
     expect(html).toContain('type="range"');
-    expect(html).toContain('min="5"');
+    expect(html).toContain('min="3"');
     expect(html).toContain('max="10"');
     expect(html).toContain('step="1"');
   });
@@ -30,9 +30,9 @@ describe('RadiusControl', () => {
     expect(html).toContain('id="detours-radius"');
   });
 
-  it('shows the 5 mi default when the area is not a radius', () => {
+  it('shows the 3 mi default when the area is not a radius', () => {
     const html = render({ kind: 'bbox', bbox: [-113, 33, -111, 34] } as AreaQuery);
-    expect(html).toContain('5 mi');
-    expect(html).toContain('value="5"');
+    expect(html).toContain('3 mi');
+    expect(html).toContain('value="3"');
   });
 });
