@@ -8,6 +8,7 @@ import {
   createDetoursAdapter,
   DETOURS_ATTRIBUTION,
   enrichAndFilter,
+  LIVE_TIMEOUT_MS,
   LiveRadiusTooLargeError,
   RADIUS_TOO_LARGE_BANNER,
 } from './detours-adapter';
@@ -208,7 +209,7 @@ describe('fallback to demo', () => {
     await expectDemo(radiusMi(5));
   });
 
-  it('falls back when the registry timeout elapses', async () => {
+  it('waits 11 s for live data (cold start + 7 s function deadline), then falls back', async () => {
     vi.useFakeTimers();
     stubFetch(
       (_url, init) =>
@@ -216,8 +217,14 @@ describe('fallback to demo', () => {
           init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
         }) as unknown as Response,
     );
-    const pending = load(radiusMi(5));
-    await vi.advanceTimersByTimeAsync(8000);
+    let settled = false;
+    const pending = load(radiusMi(5)).finally(() => {
+      settled = true;
+    });
+    // The old 8 s timeout fell back to demo data while a slow live request was still running.
+    await vi.advanceTimersByTimeAsync(LIVE_TIMEOUT_MS - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
     const result = await pending;
     expect(result.dataMode).toBe('demo');
     expect(result.data.features.map((f) => f.id).sort()).toEqual([1, 3]);

@@ -203,6 +203,12 @@ describe('shell CSS', () => {
     expect(demo).not.toContain('danger');
   });
 
+  it('styles the loading banner neutrally, with no notice or danger color', () => {
+    const loading = rule('.cl-data-mode-loading');
+    expect(loading).toContain('var(--cl-color-textMuted)');
+    expect(loading).not.toContain('notice');
+    expect(loading).not.toContain('danger');
+  });
   it('does not select by aria-label', () => {
     expect(css).not.toMatch(/\[aria-label/);
   });

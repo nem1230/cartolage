@@ -1,7 +1,7 @@
 import { isValidElement } from 'react';
 import type { ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
-import { DataModeBanner } from './DataModeBanner';
+import { DataModeBanner, LOADING_BANNER_TEXT } from './DataModeBanner';
 
 interface BannerProps {
   className: string;
@@ -28,6 +28,19 @@ describe('DataModeBanner', () => {
     const demo = banner({ dataMode: 'demo', demoBannerText: 'Demo text', label: 'Other label' });
     expect(demo.children).toBe('Other label');
     expect(demo.className).toContain('cl-data-mode-demo');
+  });
+
+  it('says it is loading before the first load, whatever the mode or label (regression)', () => {
+    // Before any data arrived the shell's mode defaulted to demo, so the demo text flashed on
+    // every page load even when live data then loaded.
+    for (const dataMode of ['live', 'demo'] as const) {
+      const b = banner({ dataMode, demoBannerText: 'Demo text', label: 'Some label', loading: true });
+      expect(b.children).toBe(LOADING_BANNER_TEXT);
+      expect(b.className).toContain('cl-data-mode-loading');
+      expect(b.className).not.toContain('cl-data-mode-demo');
+      expect(b.role).toBe('status');
+    }
+    expect(LOADING_BANNER_TEXT).toBe('Loading data…');
   });
 
   it('stays a status region', () => {

@@ -155,6 +155,11 @@
   background: var(--cl-accent-soft);
 }
 
+/* Before the first load the mode is unknown: neutral, muted text on the plain surface. */
+.cl-data-mode-loading {
+  border: 1px solid var(--cl-color-border);
+  color: var(--cl-color-textMuted);
+}
 /* Demo mode is a notice, not an error: it uses the notice color pair, never danger. */
 .cl-data-mode-demo {
   border: 1px solid var(--cl-color-noticeText);

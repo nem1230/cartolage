@@ -154,7 +154,7 @@ RP-D1 to RP-D5 are required. The behaviors in criteria 6.9 and 13.5 are required
 
 1. THE Detours_Adapter SHALL implement the Skeleton `DataAdapter` contract with `fetch(area)` calling `/api/places` with `lat`, `lng`, and `radiusMi` taken from the `radius` AreaQuery (converting km to miles when `unit` is `'km'`).
 2. WHEN `fetch` resolves, THE Detours_Adapter SHALL return Places whose Data_Mode is `"live"`.
-3. IF `fetch` fails, returns a non-OK status (including 429, 502, and 503), or exceeds the adapter timeout of 8000 ms, THEN THE Detours_Adapter SHALL load the Places_File through its `FallbackSource` with `dataMode: "demo"`.
+3. IF `fetch` fails, returns a non-OK status (including 429, 502, and 503), or exceeds the adapter timeout of 11000 ms (raised from 8000 ms on Dec 3, 2026: the 20-call plan plus a cold start could pass 8 s), THEN THE Detours_Adapter SHALL load the Places_File through its `FallbackSource` with `dataMode: "demo"`.
 4. WHEN the Data_Mode is `"demo"`, THE Detours_Adapter SHALL return only the Demo_Data Places within the requested radius of Phoenix_Center.
 5. THE Detours_Adapter SHALL validate that every returned feature is a Point with `[lng, lat]` in range and the required properties, and SHALL surface a typed error naming the adapter otherwise.
 6. WHEN the Data_Mode is `"demo"`, THE Demo_Banner SHALL display "Demo data: live Tripadvisor ratings unavailable."
