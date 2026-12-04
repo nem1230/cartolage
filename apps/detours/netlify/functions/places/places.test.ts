@@ -105,8 +105,8 @@ describe('handler: success headers', () => {
     vi.stubGlobal('fetch', fetchMock)
     const res = await handler(req(QUERY))
     expect(res.status).toBe(200)
-    // 2 Nearby calls + 6 reviews calls (6 distinct places).
-    expect(res.headers.get('X-Upstream-Calls')).toBe('8')
+    // 12 Nearby box calls + 6 reviews calls (6 distinct places).
+    expect(res.headers.get('X-Upstream-Calls')).toBe('18')
     expect(res.headers.get('X-Partial')).toBe('false')
     const body = (await res.json()) as GeoJSON.FeatureCollection
     expect(body.type).toBe('FeatureCollection')
@@ -150,11 +150,11 @@ describe('handler: upstream failures', () => {
     expect(Number(res.headers.get('X-Upstream-Calls'))).toBeGreaterThanOrEqual(1)
   })
 
-  it('maps both Nearby calls failing with 500 to 502', async () => {
+  it('maps every Nearby call failing with 500 to 502', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
     const res = await handler(req(QUERY))
     expect(res.status).toBe(502)
-    expect(res.headers.get('X-Upstream-Calls')).toBe('2')
+    expect(res.headers.get('X-Upstream-Calls')).toBe('12')
   })
 })
 
@@ -194,7 +194,7 @@ describe('handler: Terra radius cap', () => {
       return jsonOk(u.includes('/reviews') ? { data: [] } : nearbyBody(u.includes('ATTRACTION') ? 'a' : 'r'))
     })
 
-  it('sends radius=5 and reports the cap on a 200', async () => {
+  it('searches 12 boxes within 5 mi and reports the cap on a 200', async () => {
     const fetchMock = okFetch()
     vi.stubGlobal('fetch', fetchMock)
     const res = await handler(req(QUERY)) // radiusMi=30
@@ -202,8 +202,13 @@ describe('handler: Terra radius cap', () => {
     expect(res.headers.get('X-Radius-Clamped')).toBe('true')
     expect(res.headers.get('X-Live-Radius-Mi')).toBe('5')
     const nearby = fetchMock.mock.calls.map((c) => new URL(String(c[0]))).filter((u) => u.pathname.endsWith('/nearby'))
-    expect(nearby).toHaveLength(2)
-    for (const u of nearby) expect(u.searchParams.get('radius')).toBe('5')
+    expect(nearby).toHaveLength(12)
+    for (const u of nearby) {
+      expect(u.searchParams.has('radius')).toBe(false)
+      // 5 mi is about 0.0724 degrees of latitude; with the 1% margin the grid stays under 0.074.
+      expect(Math.abs(Number(u.searchParams.get('ne_lat')) - 33.4484)).toBeLessThan(0.074)
+      expect(Math.abs(Number(u.searchParams.get('sw_lat')) - 33.4484)).toBeLessThan(0.074)
+    }
   })
 
   it('reports no cap at 5 mi', async () => {
@@ -215,7 +220,7 @@ describe('handler: Terra radius cap', () => {
 })
 
 describe('handler: upstream 400', () => {
-  it('maps a 400 on both Nearby calls to 502 and logs without the key', async () => {
+  it('maps a 400 on every Nearby call to 502 and logs without the key', async () => {
     vi.stubEnv('TRIPADVISOR_API_KEY', 'invented-key-55aa')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const body = { field_errors: [{ field: 'radius', message: 'sample limit message invented-key-55aa' }] }
@@ -223,8 +228,8 @@ describe('handler: upstream 400', () => {
     const res = await handler(req(QUERY))
     expect(res.status).toBe(502)
     expect(((await res.json()) as { error: string }).error).toBe('Upstream rejected the search parameters')
-    expect(res.headers.get('X-Upstream-Calls')).toBe('2')
-    expect(warn).toHaveBeenCalledTimes(2)
+    expect(res.headers.get('X-Upstream-Calls')).toBe('12')
+    expect(warn).toHaveBeenCalledTimes(12)
     for (const [line] of warn.mock.calls) {
       expect(line).toMatch(/^places: upstream \/api\/locations\/nearby -> 400 field_errors="sample limit message/)
       expect(String(line)).not.toContain('invented-key-55aa')
@@ -244,11 +249,16 @@ describe('handler: live Terra shapes (regression)', () => {
       },
     })
     vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const served = new Set<string>()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string | URL | Request) => {
         const u = String(url)
         if (u.includes('/reviews')) return jsonOk({ data: [], pagination: { page: 1, size: 5, total_pages: 0, total_elements: 0 } })
+        // Only the first box of each category has places.
+        const category = new URL(u).searchParams.get('category') ?? ''
+        if (served.has(category)) return jsonOk({ data: [] })
+        served.add(category)
         return jsonOk(
           u.includes('ATTRACTION')
             ? { data: [item('a1', 33.46, -112.06)] }

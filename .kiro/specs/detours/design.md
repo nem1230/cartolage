@@ -168,14 +168,16 @@ export function areaOutline(area: AreaQuery): GeoJSON.Feature<GeoJSON.Polygon> |
 
 `AppShell` gets one more effect keyed on `[map, area]`: it calls `areaOutline(area)` and, through the `map` ref directly (not `LayerRegistry`, which is adapter-scoped), adds/updates a dedicated GeoJSON source `cl-area-outline` and a `line` layer painted with `tokens.color.accent`, or removes the layer/empties the source when the result is `null`. `@turf/circle` is added to `skeleton/package.json` (already an approved family — Turf.js is the steering-mandated geo-math library; `@turf/distance` is already a dependency).
 
-### 3. Places Function (`apps/detours/netlify/functions/`)
+### 3. Places Function (`apps/detours/netlify/functions/places/`)
+
+> **Amended Dec 3, 2026 (ADR-010 amendment).** Live tests showed that Terra's radius search ignores `sort=rating` and returns the nearest places first, and that it caps `radius` at 5 mi and bounding boxes at 50 km². Phase 1 is now a box grid: `search-tiles.ts` (generic) splits the square around the circle into 2 × 3 boxes, and `tripadvisor.ts` builds one `sort=rating,desc&size=3` box search per box and category (`nearbyBoxes`, `buildNearbyBoxUrl`). Reviews go to the top 8 places. Places at Terra's approximate Phoenix centroid, or at a point shared by 3+ places in one response, are dropped and counted as `approximateExcluded`. Older text below that says "2 Nearby calls", "radius", or "top 10" describes the original plan.
 
 The function runs two phases against the Terra API and nothing else:
 
-1. **Nearby (exactly 2 calls, concurrently).** One `GET /locations/nearby` per category, for restaurants and for attractions.
-2. **Reviews (up to 10 calls, at most 2 in flight).** One `GET /locations/{id}/reviews?size=5` for each of the top 10 kept Places by Bayesian_Rating.
+1. **Nearby (exactly 12 calls, at most 2 in flight).** One `GET /locations/nearby` box search per grid box and category, alternating restaurants and attractions.
+2. **Reviews (up to 8 calls, at most 2 in flight).** One `GET /locations/{id}/reviews?size=5` for each of the top 8 kept Places by Bayesian_Rating.
 
-The planned total is 12 Upstream_Calls, the hard cap is 20, concurrency is 2, each call has an 8000 ms timeout, and the whole request has a 7000 ms Overall_Deadline measured from the start of request handling. These numbers appear once, as the arguments `createCallBudget(20)`, `concurrency: 2`, `timeoutMs: 8000`, and `deadline` (built from `OVERALL_DEADLINE_MS = 7000` in `tripadvisor-constants.ts`) in `runPlacesRequest`. Because the deadline is shorter than the per-call timeout, the deadline is the limit that actually fires in practice; the 8 s per-call limit is kept as Requirement 3.4 states and as a guard if the deadline constant is ever raised.
+The planned total is 20 Upstream_Calls, the hard cap is 20, concurrency is 2, each call has an 8000 ms timeout, and the whole request has a 7000 ms Overall_Deadline measured from the start of request handling. These numbers appear once, as the arguments `createCallBudget(20)`, `concurrency: 2`, `timeoutMs: 8000`, and `deadline` (built from `OVERALL_DEADLINE_MS = 7000` in `tripadvisor-constants.ts`) in `runPlacesRequest`. Because the deadline is shorter than the per-call timeout, the deadline is the limit that actually fires in practice; the 8 s per-call limit is kept as Requirement 3.4 states and as a guard if the deadline constant is ever raised.
 
 **`call-budget.ts`** — generic, no Tripadvisor vocabulary, reusable by any budgeted-call site:
 
