@@ -26,12 +26,12 @@ const named = (n: string) => sources.filter((s) => s.name === n)[0]
 
 describe('netlify function static policy checks', () => {
   it('finds the function modules', () => {
-    for (const n of ['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts']) {
+    for (const n of ['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts', 'search-tiles.ts']) {
       expect(named(n), n).toBeDefined()
     }
   })
 
-  it.each(['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts'])(
+  it.each(['places.ts', 'places-core.ts', 'tripadvisor.ts', 'upstream-log.ts', 'search-tiles.ts'])(
     '%s imports no React and nothing from src/ except bayesian',
     (name) => {
       for (const spec of importSpecifiers(named(name)?.text ?? '')) {

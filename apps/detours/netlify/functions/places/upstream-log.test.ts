@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TERRA_BASE_URL, buildNearbyUrl, buildReviewsUrl } from './tripadvisor'
+import { TERRA_BASE_URL, buildNearbyBoxUrl, buildReviewsUrl } from './tripadvisor'
 import { MAX_FIELD_ERRORS_CHARS, formatUpstreamFailure, upstreamPath } from './upstream-log'
 
 // Invented key and messages only.
@@ -7,7 +7,7 @@ const KEY = 'invented-key-0b1c2d'
 
 describe('upstreamPath', () => {
   it('drops the query string and masks the location id', () => {
-    expect(upstreamPath(buildNearbyUrl({ lat: 33.4, lng: -112, radiusMi: 5 }, 'SAMPLE'))).toBe(
+    expect(upstreamPath(buildNearbyBoxUrl({ swLat: 33.4, swLng: -112.1, neLat: 33.45, neLng: -112 }, 'SAMPLE'))).toBe(
       '/api/locations/nearby',
     )
     expect(upstreamPath(buildReviewsUrl('123456'))).toBe('/api/locations/{id}/reviews')

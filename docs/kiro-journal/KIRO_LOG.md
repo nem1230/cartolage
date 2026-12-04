@@ -5,7 +5,58 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
 
 **Tag vocabulary:** #spec #spec-rev #vibe #pbt #hooks #steering #agents #mcp #powers #ide #cli #web #bugfix #experiment #design #a11y #data #deploy #win #fail
 
-**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · **1927 after the deployment fixes (2,073 left)**.
+**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · 1927 after the deployment fixes · **2057 after the live Terra fixes (1,943 left)**.
+
+---
+
+## 2026-12-03 (Thu), evening: Live Terra fixes: response shapes, radius limit, and a box grid
+
+**Surface:** IDE    **Model:** Opus 5.5
+**Credits:** 1927 → **2057** = **130 used**    **Commits:** `ad81ef4`, `25f32a0` (parsers, banner); box grid and steering not yet committed
+
+**Summary:** Detours' first real live data exposed four mismatches between Terra and our spec. Mocked tests passed through all four. Each was found by testing against the real API, and Kiro fixed the code, tests, spec, ADR-010 and steering.
+
+### What happened
+1. **Response shapes.** Live testing found that every place was dropped and no review had a date:
+   - **Names:** Terra sends `{ language, value, primary }`, but the parser read `name`. It now reads `value`, prefers the `primary` entry, and falls back to `name`.
+   - **Review dates:** Kiro wrote a probe script that reads the key from `.env` without printing it, then ran it against a place with reviews. The review date field turned out to be `publish_ts`. `travel_date` was removed from the date fields because it's the month of the trip, not when the review was posted.
+   - **Approximate coordinates:** some places come back at the Phoenix city centroid. Places on that point (to 4 decimals), or on a point shared by 3+ places in one response, are dropped and counted in a new `approximateExcluded` field.
+   - **Logging:** one count line per Nearby search, and one per reviews call that returns no dates. No names, review text, ids or key.
+2. **5 mi limit, second pass.** The previous fix capped the radius and drew a dashed 5 mi outline. You then asked for a 5–10 mi slider that opens at 5. Above 5 mi the app uses demo data without calling the function, and the banner reads "Tripadvisor data is only available with radius of 5 miles or fewer…". The old demo banner now shows only when a live request at 5 mi fails. The skeleton showed custom banner text for live data only, so it got one generic option for fallback data (`FallbackSource.dataLabel`). The coverage note and outline from the previous fix were removed, since live data can't appear above 5 mi any more.
+3. **Places stacked at the center.** On the deployed site, live mode showed a few markers piled on downtown Phoenix. Kiro probed Terra and read its docs:
+   - **Sort ignored:** the radius search ignores `sort=rating`, and `rating,desc` and `rating,asc` came back in the same order. It returns the nearest places first: all 20 restaurants were within 0.06 mi, out of 1,388 in the circle.
+   - **No way around it:** paging stops at 60 results per point, still nearest first, and `min_rating` only shrinks the list.
+   - **Boxes work:** a bounding-box search does sort by rating, but Terra caps each box at 50 km², and the 5 mi circle is about 203 km².
+4. **Box grid.** The square around the circle is now split into a 2 × 3 grid of about 44 km² boxes. Each box gets one search per category with `size=3`, alternating categories: 12 Nearby calls and 18 places per category. Reviews dropped from the top 10 places to the top 8, so a plan is 20 calls, exactly the hard cap. The grid code (`search-tiles.ts`) has no Tripadvisor-specific code, and property tests check that every box stays under 50 km² and the grid covers every point of the circle.
+5. **Docs.** Updated the Detours requirements, the design note, ADR-010 (amendment) and steering (`sprint-scope.md`, `tech.md`, `product.md`) so a future run doesn't bring back the old 2-call plan.
+
+Final state: `pnpm typecheck` clean, `pnpm test` 184 files / 1,590 tests, `pnpm test:e2e` 15/15.
+
+### Decisions
+- **Cost is per place, not per call.** Terra bills each place returned, plus one per reviews call. Error responses and empty results cost nothing. More, smaller searches therefore cost less, about 44 billed places per plan versus about 50 before, and they cover the whole circle. Calls per plan rose from 12 to 20, which only affects the daily call cap set in the Terra Dashboard.
+- **`size=3` per box, not 5.** This keeps billing low. `size=5` (about 68 places per plan) would give the ranking more choice.
+- **No live request over 5 mi.** That request would fail or only cover the center, so the app shows demo data with a clear banner instead.
+- **No caching.** Terra's caching policy only allows storing Location IDs, so one plan's results can't be reused for the next visitor, even though every live request is the same.
+- **Kept on the server:** the 5 mi cap and the radius headers stay as a safeguard, even though the app no longer requests more than 5 mi.
+
+### Limitations
+- **Quality:** each box returns its top 3 by raw rating, since Terra has no sort by review count. That favors 5.0-rated places with only a few reviews. The Bayesian rating ranks them lower, but they are the pool the ranking chooses from.
+- **Live coverage is 5 mi only:** the 6–10 mi part of the slider always shows demo data.
+- **Time:** 20 calls, 2 at a time, inside the 7 s deadline. One live box search took about 0.5 s, so it fits with little room to spare. Slow calls end in a partial response (`X-Partial: true`, no dates for unfinished reviews), not an error.
+- **Daily call cap:** at the dashboard's ~60 calls a day, that's 3 plans a day. Raise the cap if judges need more; the cost is set by places returned, not calls.
+- **Gaps in the data:**
+  - **Missing ratings:** some Terra places have no rating and are dropped.
+  - **Reviews not returned:** some places Terra lists with reviews come back with an empty reviews page. The cause is unknown (plan access or language), and they get no recency.
+- **Probe cost:** about 14 Nearby and reviews calls during diagnosis, roughly 80 billed places from the 1,000 free. Nothing from the responses was saved.
+- **Not yet verified on the deployed site:** the box grid is only tested with mocks and one timed live call.
+
+### Kiro behavior notes
+- Kiro stopped and laid out options with numbers (calls, billed places, coverage) before changing the call plan, because the choice affected cost.
+- Every live probe kept the key out of the output and the process list, and printed only ids, counts, ratings and coordinates. Review text appeared once in the chat while checking the reviews format and was not saved.
+- Kiro ran one `git rm --cached` by mistake, which staged two deletions. It unstaged them at once.
+
+### Write-up tags
+#deploy #data #bugfix #pbt #steering #win
 
 ---
 

@@ -11,12 +11,13 @@ import {
   type Skipped,
 } from './call-budget'
 import {
-  buildNearbyUrl,
+  buildNearbyBoxUrl,
   buildReviewsUrl,
   buildUpstreamHeaders,
   dataItemCount,
   excludeApproximate,
   liveRadiusMi,
+  nearbyBoxes,
   parseFieldErrors,
   parseNearbyResponse,
   parseReviewDates,
@@ -82,7 +83,8 @@ export interface PlacesDeps {
 
 const CONCURRENCY = 2
 const TIMEOUT_MS = 8000
-const MAX_REVIEW_CANDIDATES = 10
+// 12 Nearby calls + 8 reviews calls = 20, the Call_Budget.
+const MAX_REVIEW_CANDIDATES = 8
 const BAYESIAN_CONFIDENCE = 20
 
 export function validateParams(
@@ -240,39 +242,44 @@ export async function runPlacesRequest(
     ...radiusInfo,
   })
 
-  // Phase 1: two Nearby calls.
+  // Phase 1: one Nearby box search per grid box and category, alternating categories so a
+  // deadline cut still leaves both partly covered.
+  const searches: { category: Category; terraCategory: string; url: string }[] = []
+  for (const box of nearbyBoxes(params)) {
+    searches.push({ category: 'food', terraCategory: NEARBY_CATEGORY_RESTAURANTS, url: buildNearbyBoxUrl(box, NEARBY_CATEGORY_RESTAURANTS) })
+    searches.push({ category: 'attractions', terraCategory: NEARBY_CATEGORY_ATTRACTIONS, url: buildNearbyBoxUrl(box, NEARBY_CATEGORY_ATTRACTIONS) })
+  }
   const phase1 = await runBudgeted<UpstreamOutcome>(
-    [
-      makeTask(buildNearbyUrl(params, NEARBY_CATEGORY_RESTAURANTS)),
-      makeTask(buildNearbyUrl(params, NEARBY_CATEGORY_ATTRACTIONS)),
-    ],
+    searches.map((s) => makeTask(s.url)),
     runOpts,
   )
   if (phase1.stoppedBy === 'shouldStop') return fail(stopStatus(phase1.stopResult))
 
-  const [rRes, aRes] = phase1.results as [TaskResult, TaskResult]
+  const results = phase1.results as TaskResult[]
+  if (!results.some(isOk)) {
+    if (phase1.stoppedBy === 'deadline') return fail('deadline-exceeded')
+    const badRequest = results.some((r) => isOutcome(r) && r.kind === 'http-error' && r.status === 400)
+    return fail(badRequest ? 'upstream-bad-request' : 'all-nearby-failed')
+  }
+
   let approximateExcluded = 0
-  const parseNearby = (r: TaskResult, category: Category, terraCategory: string): NearbyPlace[] => {
-    if (!isOk(r)) return []
-    const parsed = parseNearbyResponse(r.body, category)
+  const restaurants: NearbyPlace[] = []
+  const attractions: NearbyPlace[] = []
+  results.forEach((r, i) => {
+    if (!isOk(r)) return
+    const search = searches[i] as (typeof searches)[number]
+    const parsed = parseNearbyResponse(r.body, search.category)
     const { kept: precise, excluded } = excludeApproximate(parsed)
     approximateExcluded += excluded
     log?.(
-      formatNearbySummary(terraCategory, {
+      formatNearbySummary(search.terraCategory, {
         returned: dataItemCount(r.body),
         parsed: parsed.length,
         approximate: excluded,
       }),
     )
-    return precise
-  }
-  const restaurants = parseNearby(rRes, 'food', NEARBY_CATEGORY_RESTAURANTS)
-  const attractions = parseNearby(aRes, 'attractions', NEARBY_CATEGORY_ATTRACTIONS)
-  if (!isOk(rRes) && !isOk(aRes)) {
-    if (phase1.stoppedBy === 'deadline') return fail('deadline-exceeded')
-    const badRequest = [rRes, aRes].some((r) => isOutcome(r) && r.kind === 'http-error' && r.status === 400)
-    return fail(badRequest ? 'upstream-bad-request' : 'all-nearby-failed')
-  }
+    ;(search.category === 'food' ? restaurants : attractions).push(...precise)
+  })
 
   const kept = keepPlaces(restaurants, attractions, params, params.radiusMi)
   let deadlineReached = phase1.stoppedBy === 'deadline'

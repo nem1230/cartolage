@@ -1,7 +1,11 @@
 // Pure Terra request and response shapes. No network calls, no src/ imports.
+import { coveringTiles, type Box } from './search-tiles'
 import {
   APPROXIMATE_CENTROID_LNGLAT,
+  PLACES_PER_BOX,
   REVIEW_DATE_FIELDS,
+  SEARCH_GRID_COLS,
+  SEARCH_GRID_ROWS,
   SHARED_COORDINATE_MIN_PLACES,
   TERRA_MAX_RADIUS_MI,
 } from './tripadvisor-constants'
@@ -46,14 +50,22 @@ export function buildUpstreamHeaders(env: {
   return headers
 }
 
-export function buildNearbyUrl(
-  params: { lat: number; lng: number; radiusMi: number },
-  category: string,
-): string {
-  const { lat, lng } = params
+const KM_PER_MI = 1.609344
+
+/**
+ * Boxes searched for one request: the square around the circle (radius capped by liveRadiusMi)
+ * split into SEARCH_GRID_COLS × SEARCH_GRID_ROWS, row by row from the south-west.
+ */
+export function nearbyBoxes(params: { lat: number; lng: number; radiusMi: number }): Box[] {
+  return coveringTiles(params, liveRadiusMi(params.radiusMi) * KM_PER_MI, SEARCH_GRID_COLS, SEARCH_GRID_ROWS)
+}
+
+/** Bounding-box Nearby search (sorted by rating), PLACES_PER_BOX places. Coordinates to 6 decimals. */
+export function buildNearbyBoxUrl(box: Box, category: string): string {
+  const f = (n: number): string => n.toFixed(6)
   return (
-    `${TERRA_BASE_URL}/locations/nearby?lat=${lat}&lon=${lng}&radius=${liveRadiusMi(params.radiusMi)}` +
-    `&unit=MI&category=${category}&sort=rating&size=20`
+    `${TERRA_BASE_URL}/locations/nearby?sw_lat=${f(box.swLat)}&sw_lon=${f(box.swLng)}` +
+    `&ne_lat=${f(box.neLat)}&ne_lon=${f(box.neLng)}&category=${category}&sort=rating,desc&size=${PLACES_PER_BOX}`
   )
 }
 

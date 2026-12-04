@@ -19,6 +19,17 @@ export const REVIEW_DATE_FIELDS = [
 // "`radius` cannot be greater than 5.0 MI" (live response, verified Dec 3, 2026).
 export const TERRA_MAX_RADIUS_MI = 5
 
+// Nearby search plan. Terra's radius search ignores `sort=rating` and returns the nearest places
+// first (all 20 within 0.06 mi of the center in a live test, Dec 3, 2026), while a bounding-box
+// search does sort by rating. Boxes are capped at 50 km² ("Bounding box area must not exceed 50
+// square kilometers", live 400, Dec 3, 2026), and the 5 mi circle covers about 203 km², so the
+// square around it is split into a 2 × 3 grid (about 44 km² per box at 5 mi). Terra bills per place
+// returned, so each box asks for only 3: 18 places per category from 12 Nearby calls.
+export const TERRA_MAX_BOX_KM2 = 50
+export const SEARCH_GRID_COLS = 2
+export const SEARCH_GRID_ROWS = 3
+export const PLACES_PER_BOX = 3
+
 // Phoenix city centroid that Terra uses for places it could only geocode approximately, as
 // [lng, lat]. Places at this point (to 4 decimals) are dropped. Source: live Terra Nearby
 // response, Dec 3, 2026 (latitude 33.44838, longitude -112.07404 on places located elsewhere).

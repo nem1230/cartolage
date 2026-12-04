@@ -24,7 +24,7 @@ Scope authority: `sprint-scope.md` overrides this file and `docs/kickoff/PROJECT
 ## The shared loop (every feature maps to one step)
 | Step | Skeleton | Sunblock | Detours |
 |---|---|---|---|
-| 1. Area | `AreaQuery` (bbox, radius, polygon, adminUnits) | Phoenix census tracts | Phoenix center + radius slider (5–60 mi) |
+| 1. Area | `AreaQuery` (bbox, radius, polygon, adminUnits) | Phoenix census tracts | Phoenix center + radius slider (5–10 mi; live at 5 mi) |
 | 2. Fetch | `DataAdapter` → GeoJSON FeatureCollection | Prebuilt `tracts.geojson` (City of Phoenix Shade Study + one PVWatts call) | Live Tripadvisor via Netlify Function; fallback `places.geojson` (OSM + synthetic ratings) |
 | 3. Score | Weighted, normalized, explainable engine, scores 0–100 | Priority = need × canopy gap × solar opportunity | Pick = Bayesian rating + review recency (180-day half-life) + category weight − light distance penalty |
 | 4. Show | Map layers, legend, ranked list, "why ranked?" panel, weight sliders | Choropleths + "why this tract" | Markers + radius circle + "why this pick" |
