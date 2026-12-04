@@ -1,75 +1,34 @@
-# React + TypeScript + Vite
+# Sunblock
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Sunblock ranks the 378 City of Phoenix census tracts for tree planting and rooftop solar. It is built on the Cartolage skeleton. See the [root README](../../README.md) for the whole project.
 
-Currently, two official plugins are available:
+## What it does
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **Priority score (0–100).** Four factors, each with a default weight of 1: per-capita income (lower scores higher), % people of color, canopy gap, and solar opportunity.
+- **Score breakdown.** Clicking a tract shows each factor's points, a comparison with the city average, and a "Why ranked" table with raw, normalized, weight and points values.
+- **Live weights.** Moving a weight slider re-ranks the list and recolors the map at once. "Reset to defaults" restores the weights.
+- **One recommendation per tract:** Plant trees, Rooftop solar, Both, Protect existing canopy, or Built shade.
+- **Shortlist.** Tracts can be grouped into Phases 1–3, reordered by keyboard or drag, and exported as CSV with attribution.
+- **About the data.** A drawer lists the sources, the solar assumptions, and the data's limitations, including the City of Phoenix license gap.
 
-## React Compiler
+## Run it
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+From the repo root:
 
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```sh
+pnpm install
+pnpm --filter sunblock dev       # dev server
+pnpm --filter sunblock build     # production build into apps/sunblock/dist
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+No keys are needed. The app reads prebuilt files from `public/data/`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Data
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+`public/data/tracts.geojson` and `manifest.json` are built by `node data/pipelines/sunblock/build.mjs`:
 
-```
+- **City of Phoenix Shade Study:** ArcGIS layers 1 (tree canopy), 2 (single-family residential share), 4 (% people of color) and 5 (per-capita income). © City Manager's Office, Office of Heat Response and Mitigation, City of Phoenix. These layers have no explicit open license and are used with attribution as public city data.
+- **PVWatts v8 (NREL, now NLR):** one baseline solar value for the city.
+- **Basemap:** OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors.
+
+The data is a snapshot (the banner shows the build date), not a live feed. The solar layer is a relative 0–100 index. Full terms are in [data/SOURCES.md](../../data/SOURCES.md).

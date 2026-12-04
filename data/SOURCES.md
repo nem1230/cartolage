@@ -1,6 +1,6 @@
 # Data Sources
 
-Every dataset and API used by Cartolage, Sunblock, and Detours. **Rule (see `.kiro/steering/data-sources.md`):** nothing gets used in code until it has a row here with its license, retrieval date, and transformations.
+Every dataset and API used by Cartolage, Sunblock, and Detours. **Rule (see `.kiro/steering/tech.md`, Data):** nothing gets used in code until it has a row here with its license, retrieval date, and transformations.
 
 **Status key:** ✅ confirmed (license and access checked) · ⚠️ usable but has an open question · ❌ rejected (see notes) · 🔜 not yet retrieved
 
@@ -55,10 +55,14 @@ Add a row every time you download or refresh data.
 | | | | | | | |
 
 ## Required attributions (show in-app, in exports, README, and video)
-
+Sources the apps actually use:
 - Map tiles: OpenFreeMap © OpenMapTiles, data © OpenStreetMap contributors
-- Canopy: Meta & World Resources Institute, High Resolution Canopy Height Maps v2 (CC BY 4.0) *(or the USGS/USFS source actually used)*
+- Sunblock tract data: © City Manager's Office, Office of Heat Response and Mitigation, City of Phoenix (Shade Study layers 1, 2, 4, 5)
+- Solar: NREL (now NLR) PVWatts v8
+- Places: Tripadvisor (attribution, bubble rating images, and listing links, per its display requirements); OpenStreetMap contributors (demo fallback)
+
+### Researched, not used
+These appear in the tables above but are not used by the MVP, so they need no attribution:
+- Canopy: Meta & World Resources Institute, High Resolution Canopy Height Maps v2 (CC BY 4.0)
 - Demographics: US Census Bureau, American Community Survey 2020–2024 5-year estimates
-- Solar: NREL PVWatts / NSRDB
 - Buildings: Microsoft Global ML Building Footprints (CDLA Permissive 2.0)
-- Places: Tripadvisor (logo and bubble ratings, per its Display Requirements); OpenStreetMap contributors (demo fallback)
