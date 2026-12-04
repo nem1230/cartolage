@@ -28,6 +28,8 @@ export interface SidePanelProps<F> {
   dataMode: DataMode;
   /** Banner text from the adapters (`dataLabel`), replacing the default for `dataMode`. */
   dataLabel?: string;
+  /** True before the first load has finished; the banner then says it is loading. */
+  dataLoading?: boolean;
   /** Area shown to the optional `config.controls` component. */
   area: AreaQuery;
   setArea: (next: AreaQuery) => void;
@@ -50,6 +52,7 @@ export function SidePanel<F>({
   items,
   dataMode,
   dataLabel,
+  dataLoading = false,
   area,
   setArea,
   status,
@@ -87,6 +90,7 @@ export function SidePanel<F>({
       </div>
       <DataModeBanner
         dataMode={dataMode}
+        loading={dataLoading}
         demoBannerText={config.demoBannerText}
         {...(dataLabel === undefined ? {} : { label: dataLabel })}
       />

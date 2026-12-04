@@ -270,6 +270,11 @@ describe('load lifecycle (10.1, 10.2, 10.3, 10.5, 10.6)', () => {
     expect(source).toContain('loadStatusKind(load, lastReady.current, items.length === 0)');
     expect(source).toContain('visibleResults(load, lastReady.current)');
   });
+  it('shows the loading banner, not a data mode, on first load (AppShell wiring)', () => {
+    const source = read('AppShell.tsx');
+    expect(source).toContain("dataLoading={statusKind === 'initial-loading'}");
+    expect(read('SidePanel.tsx')).toContain('loading={dataLoading}');
+  });
 
   it('wires Retry to a new load attempt', () => {
     expect(read('AppShell.tsx')).toContain('onRetry={() => setAttempt((n) => n + 1)}');

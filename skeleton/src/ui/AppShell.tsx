@@ -399,6 +399,7 @@ export function AppShell<F>({ config }: AppShellProps<F>): ReactElement {
         config={config}
         items={ranking}
         dataMode={dataMode}
+        dataLoading={statusKind === 'initial-loading'}
         {...(dataLabel === undefined ? {} : { dataLabel })}
         area={controlsArea(load, area, lastLoadedArea.current)}
         setArea={setArea}

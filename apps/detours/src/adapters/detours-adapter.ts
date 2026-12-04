@@ -17,6 +17,8 @@ const KM_PER_MI = 1.609344;
  * larger radius goes straight to demo data without calling the Places_Function.
  */
 export const LIVE_RADIUS_MAX_MI = 5;
+/** How long the registry waits for the Places_Function before falling back to demo data. */
+export const LIVE_TIMEOUT_MS = 11_000;
 /** Tolerance for a km radius converted to miles (5 mi = 8.04672 km). */
 const RADIUS_EPSILON_MI = 1e-6;
 
@@ -143,7 +145,9 @@ export function createDetoursAdapter(_model: ScoringModel<PlaceItem>): DataAdapt
     id: ADAPTER_ID,
     label: 'Phoenix places',
     attribution: DETOURS_ATTRIBUTION,
-    timeoutMs: 8000,
+    // The function answers within its 7 s deadline once running, but a cold start and the network
+    // come on top. Wait just past Netlify's 10 s function limit so live data is not abandoned early.
+    timeoutMs: LIVE_TIMEOUT_MS,
     async fetch(area, opts) {
       const radiusArea = toRadiusArea(area);
       lastRequestedArea = radiusArea; // recorded before any await
