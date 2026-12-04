@@ -60,7 +60,7 @@ export interface PlacesResult {
   /** Present only when status is 'ok'. */
   collection?: PlacesCollection
   upstreamCalls: number
-  /** True only for status 'ok' with the deadline reached or budget-skipped reviews. */
+  /** True only for status 'ok' with the deadline reached, budget-skipped reviews, or a 429 mid-plan. */
   partial: boolean
   /** Radius sent to the Nearby search, in miles (the request's, capped at Terra's limit). */
   liveRadiusMi: number
@@ -83,7 +83,8 @@ export interface PlacesDeps {
 
 const CONCURRENCY = 2
 const TIMEOUT_MS = 8000
-// 12 Nearby calls + 8 reviews calls = 20, the Call_Budget.
+// 4 Nearby calls + 8 reviews calls = 12 planned, under the Call_Budget of 20. Reviews are not in
+// Terra's 1-per-second search limit.
 const MAX_REVIEW_CANDIDATES = 8
 const BAYESIAN_CONFIDENCE = 20
 
@@ -103,7 +104,7 @@ export function validateParams(
   if (typeof lat !== 'number') return lat
   const lng = read('lng', -180, 180)
   if (typeof lng !== 'number') return lng
-  const radiusMi = read('radiusMi', 5, 60)
+  const radiusMi = read('radiusMi', 1, 60)
   if (typeof radiusMi !== 'number') return radiusMi
   return { lat, lng, radiusMi }
 }
@@ -243,7 +244,7 @@ export async function runPlacesRequest(
   })
 
   // Phase 1: one Nearby box search per grid box and category, alternating categories so a
-  // deadline cut still leaves both partly covered.
+  // deadline or rate-limit cut still leaves both partly covered.
   const searches: { category: Category; terraCategory: string; url: string }[] = []
   for (const box of nearbyBoxes(params)) {
     searches.push({ category: 'food', terraCategory: NEARBY_CATEGORY_RESTAURANTS, url: buildNearbyBoxUrl(box, NEARBY_CATEGORY_RESTAURANTS) })
@@ -253,9 +254,16 @@ export async function runPlacesRequest(
     searches.map((s) => makeTask(s.url)),
     runOpts,
   )
-  if (phase1.stoppedBy === 'shouldStop') return fail(stopStatus(phase1.stopResult))
-
   const results = phase1.results as TaskResult[]
+  // A 429 after some Nearby results keeps them (partial). A 429 with nothing yet, or 401/403 at
+  // any point, fails the request.
+  let rateLimited = false
+  if (phase1.stoppedBy === 'shouldStop') {
+    const status = stopStatus(phase1.stopResult)
+    if (status !== 'rate-limited' || !results.some(isOk)) return fail(status)
+    rateLimited = true
+  }
+
   if (!results.some(isOk)) {
     if (phase1.stoppedBy === 'deadline') return fail('deadline-exceeded')
     const badRequest = results.some((r) => isOutcome(r) && r.kind === 'http-error' && r.status === 400)
@@ -293,7 +301,12 @@ export async function runPlacesRequest(
       candidates.map((p) => makeTask(buildReviewsUrl(p.locationId))),
       runOpts,
     )
-    if (phase2.stoppedBy === 'shouldStop') return fail(stopStatus(phase2.stopResult))
+    if (phase2.stoppedBy === 'shouldStop') {
+      // 401/403 fails; 429 keeps the places, with null dates where reviews did not arrive.
+      const status = stopStatus(phase2.stopResult)
+      if (status !== 'rate-limited') return fail(status)
+      rateLimited = true
+    }
     if (phase2.stoppedBy === 'deadline') deadlineReached = true
     phase2.results.forEach((r, i) => {
       const id = (candidates[i] as Place).locationId
@@ -312,7 +325,7 @@ export async function runPlacesRequest(
     status: 'ok',
     collection: { ...assembleResponse(kept, reviewDatesById), approximateExcluded },
     upstreamCalls: budget.used,
-    partial: deadlineReached || budgetSkipped,
+    partial: deadlineReached || budgetSkipped || rateLimited,
     ...radiusInfo,
   }
 }

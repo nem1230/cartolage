@@ -1,11 +1,11 @@
 import type { AreaQuery } from '@cartolage/skeleton';
 import { PHOENIX_CENTER } from '../adapters/place-item';
 
-export const RADIUS_MIN_MI = 5;
+export const RADIUS_MIN_MI = 3;
 export const RADIUS_MAX_MI = 10;
 export const RADIUS_STEP_MI = 1;
 /** Opens at the largest radius with live Tripadvisor data (LIVE_RADIUS_MAX_MI). */
-export const RADIUS_DEFAULT_MI = 5;
+export const RADIUS_DEFAULT_MI = 3;
 
 export interface RadiusControlProps {
   area: AreaQuery;

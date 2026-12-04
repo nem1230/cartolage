@@ -21,8 +21,8 @@ test('clicking a place pin selects it and shows its detail', async ({ page }) =>
   await openApp(page);
 
   const byId = new Map(places.map((p) => [p.id, p]));
-  // Every pin inside the default 5 mi radius. The adapter drops the rest, so they are never drawn.
-  const candidates = placeCandidates().filter((c) => distanceMi(PHOENIX_CENTER, c.lngLat) <= 5);
+  // Every pin inside the default 3 mi radius. The adapter drops the rest, so they are never drawn.
+  const candidates = placeCandidates().filter((c) => distanceMi(PHOENIX_CENTER, c.lngLat) <= 3);
   // Another pin close by could take the click, so use a well separated one that has a unique name.
   const target = await firstClickable(page, candidates, { minNeighborPx: 40, accept: (id) => byId.has(id) });
   const place = byId.get(target.id)!;

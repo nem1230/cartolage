@@ -23,7 +23,7 @@ import { THEME_BY_MODE } from './theme-override';
 
 const adapter = createDetoursAdapter(detoursScoringModel);
 
-/** Highest zoom at which places are grouped; the default view (zoom 10) shows every marker. */
+/** Highest zoom at which places are grouped; the default view (zoom 12) shows every marker. */
 export const PLACES_CLUSTER_MAX_ZOOM = 9;
 
 /**
@@ -57,6 +57,9 @@ export const config = defineApp<PlaceItem>({
   title: 'Detours',
   initialArea: { kind: 'radius', center: PHOENIX_CENTER, radius: RADIUS_DEFAULT_MI, unit: 'mi' },
   initialCenter: PHOENIX_CENTER,
+  // At Phoenix, zoom 12 is about 32 m per px, so the 3 mi (4.8 km) live circle is about 300 px
+  // across. At the default zoom 10 it was about 76 px, too small to see the places apart.
+  initialZoom: 12,
   adapters: [adapter],
   layers: [placesLayer],
   scoring: detoursScoringModel,

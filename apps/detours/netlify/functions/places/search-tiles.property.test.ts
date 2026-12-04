@@ -11,18 +11,22 @@ const KM_PER_MI = 1.609344
 const inBox = (b: Box, lat: number, lng: number): boolean =>
   lat >= b.swLat && lat <= b.neLat && lng >= b.swLng && lng <= b.neLng
 
-describe('coveringTiles (2 x 3 grid)', () => {
+// [cols, rows, largest radius in mi]: the live plan (2 x 1 up to 3 mi) and a 2 x 3 grid up to 5 mi.
+describe.each([
+  [2, 1, 3],
+  [2, 3, 5],
+])('coveringTiles (%i x %i grid, radius up to %i mi)', (cols, rows, maxRadiusMi) => {
   const centerArb = fc.record({
     lat: fc.double({ min: -60, max: 60, noNaN: true }),
     lng: fc.double({ min: -170, max: 170, noNaN: true }),
   })
-  const radiusMiArb = fc.double({ min: 0.5, max: 5, noNaN: true })
+  const radiusMiArb = fc.double({ min: 0.5, max: maxRadiusMi, noNaN: true })
 
-  it('keeps every box under 50 km² for radii up to 5 mi', () => {
+  it('keeps every box under 50 km²', () => {
     fc.assert(
       fc.property(centerArb, radiusMiArb, (center, radiusMi) => {
-        const boxes = coveringTiles(center, radiusMi * KM_PER_MI, 2, 3)
-        expect(boxes).toHaveLength(6)
+        const boxes = coveringTiles(center, radiusMi * KM_PER_MI, cols, rows)
+        expect(boxes).toHaveLength(cols * rows)
         for (const b of boxes) {
           expect(b.swLat).toBeLessThan(b.neLat)
           expect(b.swLng).toBeLessThan(b.neLng)
@@ -56,7 +60,7 @@ describe('coveringTiles (2 x 3 grid)', () => {
           expect(distance([center.lng, center.lat], [lng, lat], { units: 'miles' })).toBeLessThanOrEqual(
             radiusMi + 1e-6,
           )
-          const boxes = coveringTiles(center, radiusMi * KM_PER_MI, 2, 3)
+          const boxes = coveringTiles(center, radiusMi * KM_PER_MI, cols, rows)
           expect(boxes.some((b) => inBox(b, lat, lng))).toBe(true)
         },
       ),

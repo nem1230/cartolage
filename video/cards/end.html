@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Cartolage</title>
+    <link rel="stylesheet" href="cards.css" />
+  </head>
+  <body>
+    <h1>Cartolage</h1>
+    <div class="rule"></div>
+    <p class="repo" id="repo"></p>
+    <ul class="links">
+      <li><span class="label">Sunblock</span><span id="sunblock"></span></li>
+      <li><span class="label">Detours</span><span id="detours"></span></li>
+    </ul>
+    <p class="license" id="license"></p>
+    <script>
+      // Filled from query parameters set by the 10-cards-end scene.
+      const params = new URLSearchParams(location.search);
+      for (const id of ['repo', 'sunblock', 'detours', 'license']) {
+        document.getElementById(id).textContent = params.get(id) ?? '';
+      }
+    </script>
+  </body>
+</html>

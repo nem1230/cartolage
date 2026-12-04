@@ -48,7 +48,7 @@ describe('handler: parameter validation (400)', () => {
     ['lng', 'lat=33&radiusMi=30'],
     ['lng', 'lat=33&lng=181&radiusMi=30'],
     ['radiusMi', 'lat=33&lng=-112'],
-    ['radiusMi', 'lat=33&lng=-112&radiusMi=4'],
+    ['radiusMi', 'lat=33&lng=-112&radiusMi=0.5'],
     ['radiusMi', 'lat=33&lng=-112&radiusMi=61'],
   ]
   it.each(cases)('names %s and makes no upstream call for "%s"', async (name, query) => {
@@ -105,8 +105,8 @@ describe('handler: success headers', () => {
     vi.stubGlobal('fetch', fetchMock)
     const res = await handler(req(QUERY))
     expect(res.status).toBe(200)
-    // 12 Nearby box calls + 6 reviews calls (6 distinct places).
-    expect(res.headers.get('X-Upstream-Calls')).toBe('18')
+    // 4 Nearby box calls + 6 reviews calls (6 distinct places).
+    expect(res.headers.get('X-Upstream-Calls')).toBe('10')
     expect(res.headers.get('X-Partial')).toBe('false')
     const body = (await res.json()) as GeoJSON.FeatureCollection
     expect(body.type).toBe('FeatureCollection')
@@ -154,7 +154,7 @@ describe('handler: upstream failures', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
     const res = await handler(req(QUERY))
     expect(res.status).toBe(502)
-    expect(res.headers.get('X-Upstream-Calls')).toBe('12')
+    expect(res.headers.get('X-Upstream-Calls')).toBe('4')
   })
 })
 
@@ -194,28 +194,28 @@ describe('handler: Terra radius cap', () => {
       return jsonOk(u.includes('/reviews') ? { data: [] } : nearbyBody(u.includes('ATTRACTION') ? 'a' : 'r'))
     })
 
-  it('searches 12 boxes within 5 mi and reports the cap on a 200', async () => {
+  it('searches 4 boxes within 3 mi and reports the cap on a 200', async () => {
     const fetchMock = okFetch()
     vi.stubGlobal('fetch', fetchMock)
     const res = await handler(req(QUERY)) // radiusMi=30
     expect(res.status).toBe(200)
     expect(res.headers.get('X-Radius-Clamped')).toBe('true')
-    expect(res.headers.get('X-Live-Radius-Mi')).toBe('5')
+    expect(res.headers.get('X-Live-Radius-Mi')).toBe('3')
     const nearby = fetchMock.mock.calls.map((c) => new URL(String(c[0]))).filter((u) => u.pathname.endsWith('/nearby'))
-    expect(nearby).toHaveLength(12)
+    expect(nearby).toHaveLength(4)
     for (const u of nearby) {
       expect(u.searchParams.has('radius')).toBe(false)
-      // 5 mi is about 0.0724 degrees of latitude; with the 1% margin the grid stays under 0.074.
-      expect(Math.abs(Number(u.searchParams.get('ne_lat')) - 33.4484)).toBeLessThan(0.074)
-      expect(Math.abs(Number(u.searchParams.get('sw_lat')) - 33.4484)).toBeLessThan(0.074)
+      // 3 mi is about 0.0434 degrees of latitude; with the 1% margin the grid stays under 0.045.
+      expect(Math.abs(Number(u.searchParams.get('ne_lat')) - 33.4484)).toBeLessThan(0.045)
+      expect(Math.abs(Number(u.searchParams.get('sw_lat')) - 33.4484)).toBeLessThan(0.045)
     }
   })
 
-  it('reports no cap at 5 mi', async () => {
+  it('reports no cap at 3 mi', async () => {
     vi.stubGlobal('fetch', okFetch())
-    const res = await handler(req('lat=33.4484&lng=-112.074&radiusMi=5'))
+    const res = await handler(req('lat=33.4484&lng=-112.074&radiusMi=3'))
     expect(res.headers.get('X-Radius-Clamped')).toBe('false')
-    expect(res.headers.get('X-Live-Radius-Mi')).toBe('5')
+    expect(res.headers.get('X-Live-Radius-Mi')).toBe('3')
   })
 })
 
@@ -228,8 +228,8 @@ describe('handler: upstream 400', () => {
     const res = await handler(req(QUERY))
     expect(res.status).toBe(502)
     expect(((await res.json()) as { error: string }).error).toBe('Upstream rejected the search parameters')
-    expect(res.headers.get('X-Upstream-Calls')).toBe('12')
-    expect(warn).toHaveBeenCalledTimes(12)
+    expect(res.headers.get('X-Upstream-Calls')).toBe('4')
+    expect(warn).toHaveBeenCalledTimes(4)
     for (const [line] of warn.mock.calls) {
       expect(line).toMatch(/^places: upstream \/api\/locations\/nearby -> 400 field_errors="sample limit message/)
       expect(String(line)).not.toContain('invented-key-55aa')

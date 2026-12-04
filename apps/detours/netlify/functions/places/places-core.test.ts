@@ -165,28 +165,32 @@ describe('runPlacesRequest', () => {
     vi.useRealTimers()
   })
 
-  it('makes 12 Nearby box calls then one reviews call per selected place (max 8); complete run is not partial', async () => {
+  it('makes 4 Nearby box calls then one reviews call per selected place (max 8); complete run is not partial', async () => {
     const { result, calls } = await run(FULL)
     const nearby = calls.filter((c) => isNearby(c.url))
     const reviews = calls.filter((c) => !isNearby(c.url))
-    expect(nearby).toHaveLength(12)
+    // 4 Nearby calls fit Terra's burst of 5 search calls.
+    expect(nearby).toHaveLength(4)
     const categories = nearby.map((c) => new URL(c.url).searchParams.get('category'))
-    // Alternating categories, 6 boxes each.
-    expect(categories).toEqual(
-      Array.from({ length: 12 }, (_, i) => (i % 2 === 0 ? NEARBY_CATEGORY_RESTAURANTS : NEARBY_CATEGORY_ATTRACTIONS)),
-    )
+    // Alternating categories, 2 boxes each.
+    expect(categories).toEqual([
+      NEARBY_CATEGORY_RESTAURANTS,
+      NEARBY_CATEGORY_ATTRACTIONS,
+      NEARBY_CATEGORY_RESTAURANTS,
+      NEARBY_CATEGORY_ATTRACTIONS,
+    ])
     for (const c of nearby) {
       const q = new URL(c.url).searchParams
       for (const k of ['sw_lat', 'sw_lon', 'ne_lat', 'ne_lon']) expect(Number.isFinite(Number(q.get(k)))).toBe(true)
       expect(q.has('radius')).toBe(false)
       expect(q.has('lat')).toBe(false)
       expect(q.get('sort')).toBe('rating,desc')
-      expect(q.get('size')).toBe('3')
+      expect(q.get('size')).toBe('9')
     }
     expect(reviews).toHaveLength(8) // 16 kept places, capped at 8
     expect(new Set(reviews.map((c) => reviewId(c.url))).size).toBe(8)
     expect(result.status).toBe('ok')
-    expect(result.upstreamCalls).toBe(20)
+    expect(result.upstreamCalls).toBe(12)
     expect(result.partial).toBe(false)
     expect(result.collection?.features).toHaveLength(16)
   })
@@ -212,22 +216,36 @@ describe('runPlacesRequest', () => {
     }
   })
 
-  it('maps 429 on a Nearby call to rate-limited with no reviews calls', async () => {
-    const { result, calls } = await run((url) =>
-      isNearby(url) && isRestaurants(url) ? { status: 429 } : FULL(url),
-    )
+  it('maps 429 on every Nearby call to rate-limited with no reviews calls', async () => {
+    const { result, calls } = await run((url) => (isNearby(url) ? { status: 429 } : FULL(url)))
     expect(result.status).toBe('rate-limited')
+    expect(result.collection).toBeUndefined()
     expect(calls.filter((c) => !isNearby(c.url))).toHaveLength(0)
     expect(result.upstreamCalls).toBe(calls.length)
   })
 
-  it('maps 429 on a reviews call to rate-limited and issues no further calls', async () => {
+  it('keeps the Nearby results that arrived before a 429, as a partial response', async () => {
+    // r0 gets 429 while a0 (started alongside it) succeeds; no further Nearby call is made.
+    const { result, calls } = await run((url) =>
+      isNearby(url) && isRestaurants(url) ? { status: 429 } : FULL(url),
+    )
+    expect(result.status).toBe('ok')
+    expect(result.partial).toBe(true)
+    expect(calls.filter((c) => isNearby(c.url))).toHaveLength(2)
+    const cats = new Set((result.collection?.features ?? []).map((f) => (f.properties as { category: string }).category))
+    expect([...cats]).toEqual(['attractions'])
+    // Reviews are outside Terra's search limit, so they still run.
+    expect(calls.filter((c) => !isNearby(c.url)).length).toBeGreaterThan(0)
+  })
+
+  it('keeps the places when a reviews call gets 429, with null dates and partial', async () => {
     const { result, calls } = await run((url) => (isNearby(url) ? FULL(url) : { status: 429 }))
-    expect(result.status).toBe('rate-limited')
-    expect(result.collection).toBeUndefined()
-    // concurrency 2: at most the two in-flight reviews calls after the 12 Nearby calls
-    expect(calls.length).toBeLessThanOrEqual(14)
-    expect(calls.length).toBeLessThan(20)
+    expect(result.status).toBe('ok')
+    expect(result.partial).toBe(true)
+    expect(result.collection?.features).toHaveLength(16)
+    for (const v of datesOf(result).values()) expect(v).toBeNull()
+    // concurrency 2: at most the two in-flight reviews calls after the 4 Nearby calls
+    expect(calls.length).toBeLessThanOrEqual(6)
   })
 
   it.each([401, 403])('maps %i on a Nearby call to upstream-auth', async (status) => {
@@ -258,7 +276,7 @@ describe('runPlacesRequest', () => {
       isNearby(url) ? { throws: true } : FULL(url),
     )
     expect(result.status).toBe('all-nearby-failed')
-    expect(calls).toHaveLength(12)
+    expect(calls).toHaveLength(4)
   })
 
   it('gives review_dates null for a failed reviews call only, and is not partial', async () => {
@@ -277,9 +295,9 @@ describe('runPlacesRequest', () => {
     for (const [, v] of withDates) expect(v).toEqual(['2026-01-02T00:00:00.000Z'])
   })
 
-  it('with maxCalls 15 skips only the lowest-ranked reviews calls and is partial', async () => {
-    const { result, calls } = await run(FULL, { maxCalls: 15 })
-    expect(calls.filter((c) => isNearby(c.url))).toHaveLength(12)
+  it('with maxCalls 7 skips only the lowest-ranked reviews calls and is partial', async () => {
+    const { result, calls } = await run(FULL, { maxCalls: 7 })
+    expect(calls.filter((c) => isNearby(c.url))).toHaveLength(4)
     const reviews = calls.filter((c) => !isNearby(c.url)).map((c) => reviewId(c.url))
     expect(reviews).toHaveLength(3)
     const kept = keepPlaces(
@@ -291,7 +309,7 @@ describe('runPlacesRequest', () => {
     const expectedTop3 = selectReviewCandidates(kept).slice(0, 3).map((p) => p.locationId)
     expect(reviews).toEqual(expectedTop3)
     expect(result.status).toBe('ok')
-    expect(result.upstreamCalls).toBe(15)
+    expect(result.upstreamCalls).toBe(7)
     expect(result.partial).toBe(true)
     const dates = datesOf(result)
     expect([...dates.values()].filter((v) => Array.isArray(v))).toHaveLength(3)
@@ -464,8 +482,8 @@ describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
   })
 
   it.each([
-    [30, 5, true],
-    [5, 5, false],
+    [30, 3, true],
+    [3, 3, false],
   ])('requested %i mi: boxes span %i mi each way, clamped %s', async (radiusMi, sent, clamped) => {
     const { result, calls } = await run(FULL, { params: { ...CENTER, radiusMi } })
     const qs = calls.filter((x) => isNearby(x.url)).map((c) => new URL(c.url).searchParams)
@@ -489,8 +507,8 @@ describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
     )
     expect(result.status).toBe('upstream-bad-request')
     expect(result.collection).toBeUndefined()
-    expect(calls).toHaveLength(12)
-    expect(lines).toHaveLength(12)
+    expect(calls).toHaveLength(4)
+    expect(lines).toHaveLength(4)
     for (const line of lines) {
       expect(line).toBe(`places: upstream /api/locations/nearby -> 400 field_errors="${LIMIT_MESSAGE}"`)
     }
@@ -522,7 +540,7 @@ describe('runPlacesRequest: radius cap, upstream 400, and logging', () => {
       env: { TRIPADVISOR_API_KEY: KEY, TRIPADVISOR_REFERER: 'https://example.test/' },
       log: (l) => lines.push(l),
     })
-    expect(lines).toHaveLength(12)
+    expect(lines).toHaveLength(4)
     for (const line of lines) {
       expect(line).not.toContain(KEY)
       expect(line).not.toContain('X-API-Key')
@@ -560,7 +578,7 @@ describe('runPlacesRequest: live Terra shapes (regression)', () => {
    */
   const isFirstBox = (url: string): boolean => {
     const q = new URL(url).searchParams
-    return Number(q.get('sw_lat')) < CENTER.lat - 0.05 && Number(q.get('sw_lon')) < CENTER.lng - 0.05
+    return Number(q.get('sw_lon')) < CENTER.lng - 0.01 // the west box of the 2 x 1 grid
   }
   const respond = (url: string): Reply => {
     if (!isNearby(url)) return { body: url.includes('/r0/') ? EMPTY_REVIEWS : reviewBody('2026-01-02T00:00:00Z') }
@@ -618,7 +636,8 @@ describe('runPlacesRequest: live Terra shapes (regression)', () => {
     expect(lines).toEqual([
       `places: nearby ${NEARBY_CATEGORY_RESTAURANTS} returned 7, parsed 7, approximate 4`,
       `places: nearby ${NEARBY_CATEGORY_ATTRACTIONS} returned 2, parsed 2, approximate 0`,
-      ...Array.from({ length: 5 }, () => [empty(NEARBY_CATEGORY_RESTAURANTS), empty(NEARBY_CATEGORY_ATTRACTIONS)]).flat(),
+      empty(NEARBY_CATEGORY_RESTAURANTS),
+      empty(NEARBY_CATEGORY_ATTRACTIONS),
       'places: reviews returned 0 reviews, no dates',
     ])
   })

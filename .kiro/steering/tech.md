@@ -22,8 +22,8 @@ inclusion: always
 
 ## Data
 - **Sunblock: fixture data only, no runtime API calls.** `data/pipelines/sunblock/build.mjs` builds `apps/sunblock/public/data/tracts.geojson` and `manifest.json` from City of Phoenix Shade Study ArcGIS layers 1, 2, 4, 5 plus one PVWatts v8 call (`NREL_API_KEY` or `DEMO_KEY`).
-- **Detours live:** browser → `/api/places` Netlify Function → Tripadvisor Terra API (`https://terra.tripadvisor.com/api`). Hard cap 20 upstream calls per request (20 planned: 12 Nearby box searches in a 2 × 3 grid × 2 categories, `size=3`, + top-8 reviews), concurrency ≤ 2, 8 s per call, 7 s overall deadline. Live data only for a radius of 5 mi or less.
-- **Detours fallback:** on error, 429, timeout, or missing key, or when the radius is over 5 mi (no function call; banner "Tripadvisor data is only available with radius of 5 miles or fewer…"), load `apps/detours/public/data/places.geojson` (one Overpass query + seeded synthetic ratings, `demo_data: true`) and set mode `"demo"`.
+- **Detours live:** browser → `/api/places` Netlify Function → Tripadvisor Terra API (`https://terra.tripadvisor.com/api`). Hard cap 20 upstream calls per request (12 planned: 4 Nearby box searches in a 2 × 1 grid × 2 categories, `size=9`, + top-8 reviews), concurrency ≤ 2, 8 s per call, 7 s overall deadline. Never more than 4 Nearby calls per request (Terra's search limit: 1/s, burst 5, account-wide). Live data only for a radius of 3 mi or less.
+- **Detours fallback:** on error, 429, timeout, or missing key, or when the radius is over 3 mi (no function call; banner "Tripadvisor data is only available with radius of 3 miles or fewer…"), load `apps/detours/public/data/places.geojson` (one Overpass query + seeded synthetic ratings, `demo_data: true`) and set mode `"demo"`.
 - Tripadvisor content is never written to disk, fixtures, tests, logs, or browser storage. Only `location_id` may be cached.
 - Every adapter implements the skeleton `DataAdapter` contract and validates its output.
 - Every source has a row in `data/SOURCES.md` before code uses it.

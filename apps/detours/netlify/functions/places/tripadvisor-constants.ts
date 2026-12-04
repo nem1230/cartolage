@@ -15,20 +15,27 @@ export const REVIEW_DATE_FIELDS = [
   'created_at',
 ] as const
 
-// Largest radius Terra's Nearby search accepts, in miles. Above this it answers HTTP 400 with
-// "`radius` cannot be greater than 5.0 MI" (live response, verified Dec 3, 2026).
+// Largest radius Terra's Nearby radius search accepts, in miles. Above this it answers HTTP 400
+// with "`radius` cannot be greater than 5.0 MI" (live response, verified Dec 3, 2026). The radius
+// search is no longer used (see below); this documents why live coverage can never pass 5 mi.
 export const TERRA_MAX_RADIUS_MI = 5
 
 // Nearby search plan. Terra's radius search ignores `sort=rating` and returns the nearest places
 // first (all 20 within 0.06 mi of the center in a live test, Dec 3, 2026), while a bounding-box
 // search does sort by rating. Boxes are capped at 50 km² ("Bounding box area must not exceed 50
-// square kilometers", live 400, Dec 3, 2026), and the 5 mi circle covers about 203 km², so the
-// square around it is split into a 2 × 3 grid (about 44 km² per box at 5 mi). Terra bills per place
-// returned, so each box asks for only 3: 18 places per category from 12 Nearby calls.
+// square kilometers", live 400, Dec 3, 2026). Search and nearby calls also share an account-wide
+// limit of 1 request per second with a burst of 5 (Terra "API Access & Rate Limits"; a 12-call
+// plan got 429 on the deployed site, Dec 3, 2026). So a plan sends at most 4 Nearby calls: the
+// square around a circle of LIVE_MAX_RADIUS_MI split into 2 × 1 boxes (about 47.5 km² each at
+// 3 mi), one search per box per category. Terra bills per place returned; 9 per box gives 18 per
+// category.
 export const TERRA_MAX_BOX_KM2 = 50
 export const SEARCH_GRID_COLS = 2
-export const SEARCH_GRID_ROWS = 3
-export const PLACES_PER_BOX = 3
+export const SEARCH_GRID_ROWS = 1
+export const PLACES_PER_BOX = 9
+
+// Largest radius the 2 × 1 grid covers with every box under TERRA_MAX_BOX_KM2, in miles.
+export const LIVE_MAX_RADIUS_MI = 3
 
 // Phoenix city centroid that Terra uses for places it could only geocode approximately, as
 // [lng, lat]. Places at this point (to 4 decimals) are dropped. Source: live Terra Nearby

@@ -23,6 +23,7 @@ import {
   REVIEW_DATE_FIELDS,
   SEARCH_GRID_COLS,
   SEARCH_GRID_ROWS,
+  LIVE_MAX_RADIUS_MI,
   TERRA_MAX_BOX_KM2,
   TERRA_MAX_RADIUS_MI,
 } from './tripadvisor-constants'
@@ -245,34 +246,35 @@ describe('parseReviewDates', () => {
 })
 
 describe('URL builders', () => {
-  it('builds a bounding-box Nearby URL sorted by rating, 3 places', () => {
+  it('builds a bounding-box Nearby URL sorted by rating, 9 places', () => {
     const box = { swLat: 33.4, swLng: -112.1, neLat: 33.45, neLng: -112.05 }
     expect(buildNearbyBoxUrl(box, NEARBY_CATEGORY_RESTAURANTS)).toBe(
       `${TERRA_BASE_URL}/locations/nearby?sw_lat=33.400000&sw_lon=-112.100000&ne_lat=33.450000&ne_lon=-112.050000` +
-        `&category=${NEARBY_CATEGORY_RESTAURANTS}&sort=rating,desc&size=3`,
+        `&category=${NEARBY_CATEGORY_RESTAURANTS}&sort=rating,desc&size=9`,
     )
-    expect(PLACES_PER_BOX).toBe(3)
+    expect(PLACES_PER_BOX).toBe(9)
   })
 
-  it('caps the searched radius at Terra\'s 5 mi limit', () => {
+  it('caps the searched radius at the 3 mi live limit (under Terra\'s 5 mi radius limit)', () => {
     expect(TERRA_MAX_RADIUS_MI).toBe(5)
+    expect(LIVE_MAX_RADIUS_MI).toBe(3)
     const cases: [number, number][] = [
       [2.5, 2.5],
-      [5, 5],
-      [5.01, 5],
-      [25, 5],
-      [60, 5],
+      [3, 3],
+      [3.01, 3],
+      [5, 3],
+      [60, 3],
     ]
     for (const [requested, sent] of cases) expect(liveRadiusMi(requested)).toBe(sent)
-    // The grid for 60 mi is the grid for 5 mi.
+    // The grid for 60 mi is the grid for 3 mi.
     const at = { lat: 33.4484, lng: -112.074 }
-    expect(nearbyBoxes({ ...at, radiusMi: 60 })).toEqual(nearbyBoxes({ ...at, radiusMi: 5 }))
+    expect(nearbyBoxes({ ...at, radiusMi: 60 })).toEqual(nearbyBoxes({ ...at, radiusMi: 3 }))
   })
 
-  it('searches a 2 x 3 grid of boxes, each under Terra\'s 50 km² limit', () => {
-    expect([SEARCH_GRID_COLS, SEARCH_GRID_ROWS, TERRA_MAX_BOX_KM2]).toEqual([2, 3, 50])
-    const boxes = nearbyBoxes({ lat: 33.4484, lng: -112.074, radiusMi: 5 })
-    expect(boxes).toHaveLength(6)
+  it('searches a 2 x 1 grid of boxes, each under Terra\'s 50 km² limit', () => {
+    expect([SEARCH_GRID_COLS, SEARCH_GRID_ROWS, TERRA_MAX_BOX_KM2]).toEqual([2, 1, 50])
+    const boxes = nearbyBoxes({ lat: 33.4484, lng: -112.074, radiusMi: 3 })
+    expect(boxes).toHaveLength(2)
     for (const b of boxes) {
       expect(b.swLat).toBeLessThan(b.neLat)
       expect(b.swLng).toBeLessThan(b.neLng)
