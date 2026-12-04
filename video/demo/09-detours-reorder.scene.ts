@@ -1,6 +1,5 @@
 import {
   beat,
-  dragSlider,
   mapFocusPoint,
   openDetours,
   rankedOptions,
@@ -14,7 +13,7 @@ import {
   wheelZoom,
 } from './helpers';
 
-test('09 Detours: keyboard reorder and radius', async ({ page }) => {
+test('09 Detours: keyboard reorder and the 3 mi area', async ({ page }) => {
   await openDetours(page);
   await sceneStart(page);
 
@@ -33,12 +32,10 @@ test('09 Detours: keyboard reorder and radius', async ({ page }) => {
   await showKey(grip, 'ArrowDown', 900);
   await showKey(grip, 'Space', 1200);
 
-  // Radius from 3 to 5 mi: the outline grows, the banner explains the 3 mi live limit, and the list
-  // takes in the new places. Zoom out to see the whole circle.
-  const slider = page.getByRole('slider', { name: /^Search radius/ });
-  await dragSlider(slider, 0, 2 / 7, 1000);
-  await beat(900);
-  await wheelZoom(page, await mapFocusPoint(page), 4, 160, 500);
+  // The radius stays at 3 mi. Above 3 mi Detours uses demo data, and 3 is the slider's minimum, so
+  // there is no other live value to move to. Show the control, then zoom out to the whole circle.
+  await showHover(page.getByRole('slider', { name: /^Search radius/ }), 1200);
+  await wheelZoom(page, await mapFocusPoint(page), 2, 160, 600);
   await beat(800);
   await showHover(rankedOptions(page).first(), 1000);
   await scrollSlowly(rankedOptions(page).first(), 300, 1500);

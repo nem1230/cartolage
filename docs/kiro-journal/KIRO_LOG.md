@@ -5,7 +5,7 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
 
 **Tag vocabulary:** #spec #spec-rev #vibe #pbt #hooks #steering #agents #mcp #powers #ide #cli #web #bugfix #experiment #design #a11y #data #deploy #win #fail
 
-**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · 1927 after the deployment fixes · 2057 after the live Terra fixes · 2133 after the rate-limit follow-up · **2232 after the demo video setup (1,768 left)**.
+**Credit checkpoints (cumulative used of 4,000):** 30 after sprint setup · 132 after the skeleton run · 486 after the Sunblock join fix · 896 after the light-mode bugfix · 1000 after the ui-polish spec design · 1573 after the ui-polish run and follow-ups · 1800 after the UI cleanup · 1890 after the Playwright e2e tests · 1927 after the deployment fixes · 2057 after the live Terra fixes · 2133 after the rate-limit follow-up · 2232 after the demo video setup · **2317 after the write-up, READMEs, and doc fixes (1,683 left)**.
 
 ---
 
@@ -34,7 +34,7 @@ Credits: fill the blanks from your Kiro usage page and the "Est. Credits Used" l
    - **06, Detours overview:** data banner, radius circle, and row hovers that light up pins.
    - **07, Detours select and add:** top place from the list, a zoom-in to separate the downtown pins, a click on the pin, its details, then "Add to Day 1" on two places.
    - **08, Detours Auto-plan:** 3 days, then Auto-plan; pins and routes appear and the cursor walks through each day's stops.
-   - **09, Detours reorder:** keyboard reorder (Space, ArrowDown, Space) with its announcement; radius dragged from 3 to 5 mi, then a zoom out to show the whole circle and the over-3-mi banner.
+   - **09, Detours reorder:** keyboard reorder (Space, ArrowDown, Space) with its announcement, then the radius control and a zoom out to the whole 3 mi circle. *(Changed later: this scene first dragged the radius to 5 mi, which switches Detours to demo data. Every Detours scene now stays at 3 mi, the slider's minimum and the largest live radius, and `openDetours` throws if a scene opens above 3 mi.)*
    - **10, end card:** `github.com/<owner>/cartolage`, read from the `origin` remote, both app URLs from the variables, and the license name from `LICENSE`.
 6. **Conversion.** `video/convert.sh` converts every `video/raw/*.webm` to `video/mp4/` (H.264, `-preset veryfast`, `-crf 18`, yuv420p, 30 fps).
    - **Binary:** it uses the `ffmpeg-static` binary from `require('ffmpeg-static')` and falls back to `ffmpeg` on PATH. It explains what to do when neither exists.
@@ -175,8 +175,8 @@ Final state: `pnpm typecheck` clean, `pnpm test` 184 files / 1,590 tests, `pnpm 
 **Summary:** The first Detours deploy to Netlify and the first live Tripadvisor test turned up three problems. Unit tests and e2e tests could not catch any of them, because those tests mock the network and never run Netlify. I found each problem by testing against the real services. I fixed the Netlify config myself while debugging the deployed site. Kiro fixed the code and tests for the other two, plus the test the config fix broke.
 
 ### What happened
-1. **Netlify config paths.** `apps/detours/netlify.toml` gave `functions`, `command` and `publish` relative to the app folder. Netlify reads them relative to the repo root (the base directory), so none of them resolved. I debugged this in the deployed environment and fixed it by hand (commit `45947dc`, no Kiro credits). All three paths now start at the repo root, and the build command became `pnpm --filter detours build`. That change left one Kiro policy test failing, because it still expected the old `functions = "netlify/functions"`. Kiro found it and updated the test to the new path.
-2. **Function layout.** Netlify deploys every top-level file in the functions folder as its own function. The helper modules (`places-core.ts`, `tripadvisor.ts`, `call-budget.ts`) and their tests were therefore deployed as functions too. I moved all of them into `netlify/functions/places/`, so Netlify deploys only `places/places.ts` as the `places` function. Kiro then fixed what the move broke. The import of the shared Bayesian formula needed one more `../`, and so did the policy test that checks that exact import path. Tests that read source files by path already built the path from their own folder, so they needed no change. The `/api/places` redirect needed no change either.
+1. **Netlify config paths.** `apps/detours/netlify.toml` gave `functions`, `command` and `publish` relative to the app folder. Netlify reads them relative to the repo root (the base directory), so none of them resolved. I debugged this in the deployed environment and fixed it by hand with a `sed` (commit `45947dc`, no Kiro credits). All three paths now start at the repo root, and the build command became `pnpm --filter detours build`. That change left one Kiro policy test failing, because it still expected the old `functions = "netlify/functions"`. Kiro found it, updated the test to the new path, and reported the change. That test edit was Kiro's, not mine.
+2. **Function layout.** Netlify deploys every top-level file in the functions folder as its own function. The helper modules (`places-core.ts`, `tripadvisor.ts`, `call-budget.ts`) and their tests were therefore deployed as functions too. I moved all of them into `netlify/functions/places/` by hand (`git mv`), so Netlify deploys only `places/places.ts` as the `places` function. Kiro then fixed what the move broke. The import of the shared Bayesian formula needed one more `../`, and so did the policy test that checks that exact import path. Tests that read source files by path already built the path from their own folder, so they needed no change. The `/api/places` redirect needed no change either.
 3. **Terra's 5 mi radius cap.** The first live call failed: Terra's Nearby search returned HTTP 400 because the radius was over 5 miles. Our spec allowed 5–60 mi and passed the slider value straight through. Kiro made these changes:
    - **Clamp:** `TERRA_MAX_RADIUS_MI = 5` in `tripadvisor-constants.ts`, with the live error and the date as its source. `buildNearbyUrl` sends `min(radiusMi, 5)`.
    - **400 handling:** an upstream 400 is now its own failure (`upstream-bad-request` → 502), so the adapter falls back to demo data.
@@ -381,6 +381,7 @@ Final state: `pnpm typecheck` clean, `pnpm test` 184 files / 1,590 tests, `pnpm 
 - Two generic skeleton additions: runtime `area`/`setArea` + `controls` slot, and a radius outline. Plus a fix so the ranking stays visible during a reload.
 - Accessibility: points stay color-only in the skeleton; category is shown in text ("Name · Food") instead.
 - Data script: the public Overpass server returned 502 on a 60-mile radius query. Switched to a bounding-box query (much cheaper for the server); the app's radius filter does the exact trim.
+- **Hand fixes (no Kiro credits):** I restored the Overpass API URL in the build script with a `sed`, and edited the bbox assertions in `data/pipelines/detours/build-fields.test.ts` (lines 76–78) by hand.
 
 ### Kiro behavior notes
 - Catching a provider shutdown in **design review, before implementation**, made it a one-revision fix instead of a rewrite.
@@ -399,7 +400,7 @@ Final state: `pnpm typecheck` clean, `pnpm test` 184 files / 1,590 tests, `pnpm 
 **Credits:** 132 → **486**: about **354** used for this entry and the Sunblock spec entry combined.
 
 ### What happened
-- The PVWatts call failed: NREL was renamed (NLR) and retired the `nrel.gov` domain on May 29, 2026. The script stopped cleanly with a named error before writing anything. Fixed with a one-line URL change to `developer.nlr.gov`.
+- The PVWatts call failed: NREL was renamed (NLR) and retired the `nrel.gov` domain on May 29, 2026. The script stopped cleanly with a named error before writing anything. I fixed it by hand with a one-line URL change (a `sed`) to `developer.nlr.gov`.
 - Real data showed the city's parcel layer is a **percentage**, not a count, so the solar model became an honest 0–100 index. There's no Census tract ID, so tracts are labeled "Tract area N".
 - `NaNFieldError` on tract 94's income, yet layer 5 had a value. Root cause: the join direction. Matching each source polygon to a tract dropped values when shapes didn't line up exactly. Switched to a tract→source lookup with `pointOnFeature` and an OBJECTID agreement check. Tract 94 (layer 1 OBJECTID 94) now correctly reports `income_per_capita` from layer 5 OBJECTID 94.
 - All 14 group-13 tasks completed: `build.mjs` rewritten (`computeTractPoints` + `joinTractsToLayer`), app types made null-aware, 224 tests passing, RP-SB1 to RP-SB4 pass, and `build-join.test.ts` confirms offset layers work.

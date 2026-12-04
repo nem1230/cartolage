@@ -12,6 +12,9 @@ const ROOT = join(HERE, '..', '..');
 const RAW_DIR = join(ROOT, 'video', 'raw');
 const CARDS_DIR = join(ROOT, 'video', 'cards');
 
+/** Largest radius with live Tripadvisor data (the app's LIVE_RADIUS_MAX_MI). Detours scenes stay at or below it. */
+const DETOURS_MAX_LIVE_RADIUS_MI = 3;
+
 /** Cursor travel time, ms. */
 const MOVE_MS = 600;
 const FADE_IN_MS = 800;
@@ -323,6 +326,11 @@ export async function openDetours(page: Page): Promise<void> {
   }
   await page.goto(DETOURS_URL);
   await expect(rankedOptions(page).first()).toBeVisible({ timeout: 30_000 });
+  // Above 3 mi Detours shows demo data, so the scenes must stay at or below it to record live ratings.
+  const radiusMi = Number(await page.getByRole('slider', { name: /^Search radius/ }).inputValue());
+  if (!(radiusMi <= DETOURS_MAX_LIVE_RADIUS_MI)) {
+    throw new Error(`Detours opened at ${radiusMi} mi; demo scenes need ${DETOURS_MAX_LIVE_RADIUS_MI} mi or less`);
+  }
   await expect(
     page.getByRole('status').filter({ hasText: /^(Live data|Demo data|Tripadvisor data is only)/ }),
   ).toBeVisible();
